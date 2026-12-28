@@ -309,6 +309,24 @@ std::vector<float> rampRun(const SvfCoeffs& start, const std::vector<RampEvent>&
     return x;
 }
 
+// Reference for a ramp with N > 1 from A to B started at sample 0: one setCoeffs per sample with the closed form
+// a + t * (b - a), t = (i + 1) * (1 / N), and B itself from frame N on.
+std::vector<float> perSampleRamp(const SvfCoeffs& A, const SvfCoeffs& B, int n, const std::vector<float>& x)
+{
+    const double inv = 1.0 / n;
+    SvfFilter ref;
+    ref.setCoeffs(A);
+    std::vector<float> y = x;
+    for (std::size_t i = 0; i < x.size(); ++i) {
+        const double t = static_cast<double>(i + 1) * inv;
+        const auto at = [t](double a, double b) { return a + t * (b - a); };
+        ref.setCoeffs(i + 1 >= static_cast<std::size_t>(n) ? B : SvfCoeffs{at(A.g, B.g), at(A.k, B.k), at(A.m0, B.m0), at(A.m1, B.m1), at(A.m2, B.m2)});
+        float* ch[1] = {&y[i]};
+        ref.process(ch, 1, 1);
+    }
+    return y;
+}
+
 bool tailEqual(const std::vector<float>& a, const std::vector<float>& b, std::size_t from)
 {
     return a.size() == b.size() && std::memcmp(a.data() + from, b.data() + from, (a.size() - from) * sizeof(float)) == 0;
@@ -473,12 +491,14 @@ TEST_CASE("Settled output equals the slice-1 oracle in every mode", "[svf][SF-2]
     // Cancelling mix: with g = 1, k = 2 an impulse gives v0 = 1, v1 = v2 = 0.25, so the three terms are 1e9, -5e8 and
     // -5e8 + 0.075 and sum to ~0.075. The float output then exposes the rounding of every partial sum, i.e. the order
     // of the three additions (the noise inputs above cannot see that).
-    const SvfCoeffs cancel{1.0, 2.0, 1.0e9, -2.0e9, -2.0e9 + 0.3};
+    // A second cancelling mix (terms 1e9, -7.5e8, -2.5e8 + 0.025) rounds differently under (m0v0 + m2v2) + m1v1.
     const std::vector<float> impulse = impulseOf(1.0f, 8);
-    std::vector<float> ref = impulse;
-    double s0[2] = {0.0, 0.0};
-    oracleRun(cancel, s0, ref.data(), ref.size());
-    CHECK(bitEqual(filtered(cancel, impulse), ref));
+    for (const SvfCoeffs& cancel : {SvfCoeffs{1.0, 2.0, 1.0e9, -2.0e9, -2.0e9 + 0.3}, SvfCoeffs{1.0, 2.0, 1.0e9, -3.0e9, -1.0e9 + 0.1}}) {
+        std::vector<float> ref = impulse;
+        double s0[2] = {0.0, 0.0};
+        oracleRun(cancel, s0, ref.data(), ref.size());
+        CHECK(bitEqual(filtered(cancel, impulse), ref));
+    }
 }
 
 // ================= SF-11 / SF-12 Ramps (setTarget) =================
@@ -739,6 +759,79 @@ TEST_CASE("An invalid target ramps to pass-through", "[svf][SF-10][SF-11]")
             CHECK(worstError(y, modelRun(S, modelEv, in)) <= kRefTol);
             CHECK(tailEqual(y, in, call + 511));
         }
+}
+
+// A target that differs from the one in force in a single field is a real ramp, not a no-op.
+TEST_CASE("A target differing in one field only still ramps", "[svf][SF-12]")
+{
+    const SvfCoeffs A{0.5, 0.8, 0.3, -0.4, 0.6};
+    const std::vector<float> in = noise(200, 109u);
+    const std::vector<float> settled = rampRun(A, {}, in);
+    for (int field = 0; field < 5; ++field) {
+        SvfCoeffs T = A;
+        double* const slot[5] = {&T.g, &T.k, &T.m0, &T.m1, &T.m2};
+        *slot[field] += 0.25;
+        const std::vector<float> y = rampRun(A, {{0, T, 64}}, in);
+        CAPTURE(field);
+        CHECK(bitEqual(y, perSampleRamp(A, T, 64, in)));
+        CHECK_FALSE(bitEqual(y, settled));
+    }
+}
+
+TEST_CASE("Invalid targets: N <= 0 equals setCoeffs, a repeat mid-ramp is a no-op", "[svf][SF-10][SF-12]")
+{
+    const SvfCoeffs S = gridCoeffs(SvfMode::LowPass, 1000.0, 10.0, kFs), V = gridCoeffs(SvfMode::HighPass, 3000.0, 2.0, kFs);
+    const std::vector<float> in = noise(1024, 110u, 2.0f);
+    for (const SvfCoeffs& x : invalidTargets()) {
+        CAPTURE(x.g, x.k, x.m0, x.m1, x.m2);
+        const std::vector<float> snapped = rampRun(S, {{100, x, 0, true}}, in);
+        CHECK(tailEqual(snapped, in, 101));
+        for (int n : {0, -1}) CHECK(bitEqual(rampRun(S, {{100, x, n}}, in), snapped));
+        // The sanitised target is the one in force, so repeating it must not restart the ramp.
+        const std::vector<float> once = rampRun(S, {{0, V, 300}, {50, x, 512}}, in);
+        CHECK(bitEqual(rampRun(S, {{0, V, 300}, {50, x, 512}, {120, x, 512}, {121, x, 512}, {400, x, 512}}, in), once));
+    }
+}
+
+// Unchanged fields stay bit-exactly constant: with g, k and m0, m1 equal at both ends and a mix that cancels at an
+// impulse, the output exposes a last-bit change in any of them (e.g. a*(1-t) + b*t is not a + t*(b - a)).
+TEST_CASE("Unchanged ramp fields stay bit-exactly constant", "[svf][SF-11]")
+{
+    const double g = 0.0655434628, k = 1.0;
+    const double a1 = 1.0 / (1.0 + g * (g + k)), a2 = g * a1;
+    const SvfCoeffs S{g, k, 1.0e12, -1.0e12 / a2, 0.0}, T{g, k, 1.0e12, -1.0e12 / a2, 0.5};
+    for (int n : {10, 49})
+        for (std::size_t p = 0; p + 1 < static_cast<std::size_t>(n); ++p) {
+            std::vector<float> x(p + 2, 0.0f);
+            x[p] = 1.0f;
+            CAPTURE(n, p);
+            CHECK(bitEqual(rampRun(S, {{0, T, n}}, x), perSampleRamp(S, T, n, x)));
+        }
+}
+
+// setTarget(T, 1) leaves the ramp pending until a frame runs, so "the current value" is still the old start.
+TEST_CASE("Retargeting before any frame ran starts from the old value", "[svf][SF-11][SF-12]")
+{
+    SvfFilter f;
+    f.setCoeffs(gainProbe(0.0));
+    f.setTarget(gainProbe(1.0), 1);
+    f.setTarget(gainProbe(2.0), 4);
+    CHECK(runMono(f, ones(5)) == (std::vector<float>{0.5f, 1.0f, 1.5f, 2.0f, 2.0f}));
+}
+
+// Cancelling mix at sparse impulses (g = 1, k = 2 has a finite impulse response, so each impulse starts from zero
+// state): the output exposes a 1e-16 difference in the coefficients, i.e. any block-dependent ramp arithmetic.
+TEST_CASE("Ramps are independent of chunk size with a cancelling mix", "[svf][SF-8]")
+{
+    const SvfCoeffs S{1.0, 2.0, 0.0, 0.0, 0.0}, C{1.0, 2.0, 1.0e9, -2.0e9, -2.0e9 + 0.3}, D{1.0, 2.0, 1.0e9, -3.0e9, -1.0e9 + 0.1};
+    std::vector<float> in(2400, 0.0f);
+    for (std::size_t i = 5; i < in.size(); i += 13) in[i] = 1.0f;
+    const std::vector<RampEvent> ev = {{0, C, 1500}, {600, D, 900}};
+    const std::vector<float> whole = rampRun(S, ev, in);
+    for (std::size_t chunk : {std::size_t{1}, std::size_t{7}, std::size_t{64}, std::size_t{512}}) {
+        CAPTURE(chunk);
+        CHECK(bitEqual(rampRun(S, ev, in, chunk), whole));
+    }
 }
 
 TEST_CASE("Ramps are independent of chunk size", "[svf][SF-8]")
