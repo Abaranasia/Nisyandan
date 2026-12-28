@@ -1,0 +1,40 @@
+schema: spec-driven
+
+context: |
+  Nisyandan is a JUCE realtime multi-mode filter plugin (effect, VST3 + Standalone, Windows x64).
+  Stack: C++17, CMake 3.25+, JUCE 9.0.7 pinned (cmake/JucePin.cmake, plugin layer only), Catch2 v3.8.1 pinned,
+  MSVC / Visual Studio 18 2026.
+  Source/core (nisyandan_core, namespace nisyandan) must stay JUCE-free C++17 and real-time safe: no allocation,
+  locks, logging or exceptions in process paths; allocate only in prepare(). Only Source/plugin may use JUCE
+  and it stays a thin adapter (read parameter atomics once per block, hand buffers to the core, handle state).
+  Parameter IDs are permanent API once released: never rename, reorder, narrow or retype; append new ones,
+  bump versionHint and kStateSchemaVersion, add an ordered state migration and a golden state blob.
+  Plugin identity (PLUGIN_CODE Nsyd, manufacturer Altr, bundle id com.alter.nisyandan) is frozen once released.
+  Reference-only policy: existing filters (Surge, Vital, sst-filters, etc.) are reference material for ideas and
+  behaviour only. Never copy their code, tables or structure; implement from the underlying maths and cite papers.
+  License is undecided (no LICENSE file yet); JUCE is AGPLv3 or commercial, decide before any distribution.
+  Every change to the core is written test-first (strict TDD).
+  Current status: bootstrap only (stereo pass-through, empty parameter tree, schema-versioned state).
+  Planned: multi-mode filter, envelope + two LFOs modulating cutoff and resonance, live frequency-response chart.
+  Write all artifacts in English.
+
+strict_tdd: true
+
+delivery:
+  strategy: single-pr-default
+  review_budget_lines: 800
+
+testing:
+  strict_tdd: true
+  runner: Catch2 v3.8.1 via CTest
+  layers:
+    core_unit: "tests/ (JUCE-free, default build, target nisyandan_tests, includes core_links_no_juce guard)"
+    plugin: "tests/plugin (opt-in, -DNISYANDAN_BUILD_PLUGIN=ON, target nisyandan_plugin_tests -> NisyandanPluginTests)"
+    host_validation: "none yet (pluginval not configured)"
+  commands:
+    core: "cmake -S . -B build && cmake --build build --config Debug && ctest --test-dir build -C Debug --output-on-failure"
+    plugin: "cmake -S . -B build-plugin -DNISYANDAN_BUILD_PLUGIN=ON && cmake --build build-plugin --config Debug --target nisyandan_plugin_tests NisyandanPlugin_Standalone NisyandanPlugin_VST3 && ctest --test-dir build-plugin -C Debug --output-on-failure"
+  coverage: none
+  linter: none (cmake/ProjectWarnings; optional -DNISYANDAN_SANITIZE=ON on clang/gcc)
+  formatter: none
+  ci: none (no .github/workflows yet)
