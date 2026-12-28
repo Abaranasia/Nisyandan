@@ -1,5 +1,6 @@
 add_library(nisyandan_core STATIC
-  src/Identity.cpp)
+  src/Identity.cpp
+  src/SvfDesign.cpp)
 target_include_directories(nisyandan_core PUBLIC include)
 target_compile_features(nisyandan_core PUBLIC cxx_std_17)
 project_set_warnings(nisyandan_core)

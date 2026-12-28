@@ -66,19 +66,22 @@ double svfMagnitudeDb(const SvfCoeffs& c, double freqHz, double sampleRate) noex
 double svfPhase(const SvfCoeffs& c, double freqHz, double sampleRate) noexcept; // radians, (-pi, pi]
 ```
 
+Note: `SvfCoeffs` has default member initialisers (still an aggregate in C++14+, so brace-init works as in REQ-1), and `SvfMix` is a public type returned by `svfMix`.
+
 ### Numeric robustness
 
 The spec fixes the fallbacks. How they are met:
 
 | Case | Mechanism |
 |---|---|
-| Invalid `fs` | One private `effectiveSampleRate`, called by every function taking a rate |
+| Invalid `fs` (valid = finite and `>= 1.0` Hz; else fallback 48000) | One private `effectiveSampleRate`, called by every function taking a rate |
 | Cutoff clamp | Explicit NaN test, then `min(max(fc, 5), 0.49*fs)`. Not `std::clamp`, which is undefined when the bounds cross |
 | `k` | Clamped to [0.02, 2] in `svfMix` and `makeSvfCoeffs` through one helper |
 | `f <= 0`, NaN, `f >= fs/2` | Return `m0 + m2` or `m0` directly, never evaluating `tan(pi/2)` |
 | Just below Nyquist | No special case: `tan` stays finite |
 | `Omega > 1e100` (absurd `fs` or tiny hand-built `g`) | Return `m0`, the limit, before `Omega^2` can overflow |
 | Non-finite result (e.g. NaN in `m0..m2`) | Final guard on every return path gives `(1, 0)` |
+| Finite but extreme hand-built coefficients (e.g. `m0 = 1e308`, or tiny `g`) | The sums or `m0*Omega^2` can overflow, so the same catch-all guard returns `(1, 0)`. Not an error: a documented limit of hand-built input |
 | Phase of exactly -1 | Add `0.0` to the imaginary part, so `-0.0` cannot yield -pi |
 | dB | `!(mag > floor)` returns -200 exactly; this also catches NaN |
 
@@ -143,9 +146,9 @@ No migration required. Nothing consumes the API yet.
 | **Code total** | **~600** |
 | SDD artifacts (proposal and exploration ~195, spec ~230, this ~165, tasks ~60 assumed) | ~650 |
 
-Code alone fits the 800-line budget. With all artifacts in the same PR the total is about 1250, well above the budget and the proposal's 600-720 estimate.
+Code alone fits the 800-line budget. With all artifacts in the same PR the total is about 1250; the docs-only commit is covered by the recorded size exception.
 
 ## Open Questions
 
-- [ ] Do SDD artifacts count toward the 800-line budget? If so, deliver them separately or accept an exception. Decide before apply.
-- [ ] Subnormal sample rates are "valid" under the spec, but `0.49 * fs` can round to 0 and break `g > 0`. Suggest the spec treat rates below 1 Hz as invalid. Not blocking.
+- [x] Do SDD artifacts count toward the 800-line budget? Resolved by the user: two commits in one PR. The docs-only commit carries a recorded size exception; the budget applies to code and tests.
+- [x] Subnormal sample rates: resolved in the spec. A valid rate is finite and `>= 1.0` Hz; anything else falls back to 48000, so `0.49 * fs` can no longer round to 0.

@@ -204,7 +204,7 @@ BandPass MUST have unity gain at cutoff for any `k`. Peak MUST be LP minus HP: `
 
 ### REQ-9: Magnitude, dB and phase wrappers
 
-`svfMagnitude` MUST equal `std::abs(svfResponse(...))`. `svfPhase` MUST equal `std::arg(svfResponse(...))` in radians in (-pi, pi]. `svfMagnitudeDb` MUST equal `20 * log10(max(magnitude, 1e-10))`, so the output lies in [-200, +inf) and is always finite; a magnitude at or below `1e-10` yields exactly -200 dB. A NaN magnitude MUST give -200 dB. This is the finite dB floor at notch nulls.
+`svfMagnitude` MUST equal `std::abs(svfResponse(...))`. `svfPhase` MUST equal `std::arg(svfResponse(...))` in radians in (-pi, pi]. `svfMagnitudeDb` MUST equal `20 * log10(max(magnitude, 1e-10))`, so the output lies in [-200, +inf) and is always finite; a magnitude at or below `1e-10` yields exactly -200 dB. A NaN magnitude would give -200 dB; this arm is defensive-only and unreachable through the public API (`svfResponse` never returns NaN), so it has no test. This is the finite dB floor at notch nulls.
 
 #### Scenario: Notch null is finite
 - Given Notch with any `Q` in {0.5, 0.707, 2, 10}

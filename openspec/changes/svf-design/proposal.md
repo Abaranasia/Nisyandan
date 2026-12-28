@@ -79,7 +79,8 @@ None.
 
 ## Review Workload Forecast
 
-- Code and tests: ~450-470 lines; ~600-720 with SDD artifacts
-- 800-line budget risk: Low
-- Chained PRs needed: No
-- Decision needed before apply: No
+- Code and tests: ~600 lines (commit 2); SDD artifacts: ~650 lines (commit 1, docs-only, already committed)
+- Whole PR ~1250 lines; against the 800-line review budget only code and tests count (~75% of it)
+- 800-line budget risk: Medium for code and tests, size exception recorded for the docs-only commit
+- Chained PRs needed: No. Delivery: one PR, two commits (docs-only, then code and tests)
+- Decision needed before apply: No (resolved by the user: two commits, one PR)
