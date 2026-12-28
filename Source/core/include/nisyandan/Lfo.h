@@ -22,9 +22,9 @@ enum class LfoShape : int { Sine = 0, Triangle = 1, SawUp = 2, SawDown = 3, Squa
 // keeps at most one wrap per tick (increment <= 0.25) and at least four ticks per cycle, so shapes stay recognisable.
 //
 // Aliasing: saw, square and edges alias at control rate and are quantised to one tick (an edge can land one tick
-// late at inexact rates). The offset is applied at evaluation only; retrigger() with an offset can repeat the
-// sample-and-hold value once, and retrigger() right after a tick that completed a cycle skips an index that was
-// never heard.
+// late or early at inexact rates). The offset is applied at evaluation only. Once sample-and-hold lands (reserved
+// today), retrigger() with an offset can repeat the sample-and-hold value once, and retrigger() right after a tick
+// that completed a cycle skips an index that was never heard.
 //
 // Numerics: requires IEEE semantics, so never build with /fp:fast or -ffast-math (NaN handling and the bit-exact
 // tests depend on it). std::sin is bit-exact only within one build; the other shapes are bit-exact on any IEEE

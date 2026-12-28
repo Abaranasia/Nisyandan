@@ -285,6 +285,40 @@ TEST_CASE("LFO-2 Defaults", "[lfo][LFO-2]")
     REQUIRE(std::count(v.begin(), v.end(), 1.0f) == 250);
 }
 
+TEST_CASE("LFO-2 Default rate is 1 Hz after prepare without setRateHz", "[lfo][LFO-2]")
+{
+    // requestedHz_ only shows after prepare() re-derives the increment; Defaults above only sees the initial one.
+    Lfo l;
+    l.prepare(1500.0);
+    run(l, 750, 0);
+    REQUIRE(std::fabs(pos(l) - 0.5) < 1e-9); // 1 Hz: half a cycle in 750 ticks (2 Hz would be 1.0)
+    run(l, 750, 0);
+    REQUIRE(std::fabs(pos(l) - 1.0) < 1e-9);
+    Lfo m;
+    m.prepare(100.0);
+    run(m, 100, 0);
+    REQUIRE(std::fabs(pos(m) - 1.0) < 1e-9); // 1 Hz at 100 Hz: 0.01 per tick
+}
+
+// Pins the Reserved section only. mod-lfo-sample-hold replaces or removes this test when S&H lands.
+TEST_CASE("LFO-2 Reserved SampleAndHold evaluates as Sine", "[lfo][LFO-2]")
+{
+    for (const double cr : {1500.0, 1024.0}) {
+        for (const double rate : {0.5, 3.0, 7.3, 50.0}) {
+            for (const double off : {0.0, 0.25, -0.3}) {
+                Lfo sh = makeLfo(cr, rate, LfoShape::SampleAndHold, off);
+                sh.setSeed(5);
+                Lfo sine = makeLfo(cr, rate, LfoShape::Sine, off);
+                const auto a = run(sh, 3000, 0);
+                const auto b = run(sine, 3000, 0);
+                REQUIRE(sameBits(a, b));
+                REQUIRE(std::count(b.begin(), b.end(), 0.0f) < 3000); // non-vacuity: not an all-zero output
+                REQUIRE(*std::max_element(b.begin(), b.end()) > 0.5f);
+            }
+        }
+    }
+}
+
 TEST_CASE("LFO-6 Phase-0 values per shape", "[lfo][LFO-6]")
 {
     for (const LfoShape s : kContinuous) {
