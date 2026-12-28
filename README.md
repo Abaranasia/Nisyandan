@@ -1,0 +1,54 @@
+# Nisyandan
+
+A JUCE + C++ realtime multi-mode filter plugin (effect, VST3 + Standalone). Planned: an envelope and two LFOs
+modulating cutoff and resonance, with a live frequency-response chart.
+
+## Status
+
+Bootstrap only. The plugin is a stereo pass-through with an empty parameter tree, schema-versioned state and an
+editor showing only the title. No filter and no modulation yet.
+
+## Build and test
+
+Default build: core and tests only, no JUCE needed (Catch2 is fetched at a pinned commit).
+
+```
+cmake -S . -B build
+cmake --build build --config Debug
+ctest --test-dir build -C Debug --output-on-failure
+```
+
+Plugin build (opt-in, separate directory). JUCE is taken from `NISYANDAN_JUCE_DIR` (default `../../JUCE`
+relative to this repo, which bypasses the pin with a CMake warning); if absent, pinned JUCE 9.0.0 is fetched.
+On Windows CMake picks the Visual Studio 18 2026 generator by default.
+
+```
+cmake -S . -B build-plugin -DNISYANDAN_BUILD_PLUGIN=ON
+cmake --build build-plugin --config Debug --target NisyandanPlugin_Standalone NisyandanPlugin_VST3
+cmake --build build-plugin --config Debug --target nisyandan_plugin_tests
+ctest --test-dir build-plugin -C Debug --output-on-failure
+```
+
+To force the pinned download even when a local JUCE exists, add `-DNISYANDAN_JUCE_DIR=<nonexistent path>`.
+Other options: `-DNISYANDAN_JUCE_FETCH=OFF`, `-DNISYANDAN_USE_SYSTEM_CATCH2=ON`, `-DNISYANDAN_SANITIZE=ON` (clang/gcc).
+
+## Architecture
+
+| Path | Contents |
+|---|---|
+| `Source/core` | `nisyandan_core`: JUCE-free, real-time-safe C++17 static library (namespace `nisyandan`): `ParamSmoother`, `Identity` |
+| `Source/plugin` | `NisyandanPlugin` (VST3 + Standalone): processor, editor, parameter layout. The only code that may use JUCE |
+| `tests` | Catch2 v3 tests for the core, plus a guard that the core links no JUCE |
+| `tests/plugin` | Opt-in Catch2 tests of the real processor, state, identity and editor (needs `NISYANDAN_BUILD_PLUGIN=ON`) |
+| `cmake` | Warning policy, pinned JUCE fetch (`JucePin.cmake`), JUCE-link guard script |
+| `docs/research` | Research notes |
+| `troubleshooting` | Solved-bug knowledge base |
+
+Rules: DSP lives in the JUCE-free core; parameter IDs are permanent once shipped; plugin identity is frozen once
+released. See [AGENTS.md](AGENTS.md).
+
+## Licensing
+
+TODO: licensing is undecided and there is intentionally no LICENSE file yet. JUCE is AGPLv3 or commercial, so
+the choice must be made (and confirmed against the current JUCE and VST3 SDK terms) before any distribution.
+Filters from other projects (Surge, Vital, sst-filters, ...) are reference only; no code is copied.
