@@ -10,6 +10,7 @@
 #include <cstring>
 #include <limits>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 using namespace nisyandan;
@@ -232,6 +233,102 @@ void oracleRun(const SvfCoeffs& c, double (&ic)[2], float* x, std::size_t n)
         ic[1] = oracleGuard(2.0 * v2 - ic[1]);
     }
 }
+
+// ---- Ramp helpers ----
+// g = 1, k = 2, m1 = m2 = 0: a constant input of 1.0 gives output == m0, so ramp values are exact literals.
+SvfCoeffs gainProbe(double m0) { return SvfCoeffs{1.0, 2.0, m0, 0.0, 0.0}; }
+std::vector<float> ones(std::size_t n) { return std::vector<float>(n, 1.0f); }
+
+// A scheduled call: setTarget(c, n) at absolute sample `at`, or setCoeffs(c) when snap is set.
+struct RampEvent {
+    std::size_t at;
+    SvfCoeffs c;
+    int n;
+    bool snap = false;
+};
+
+// Independent double model (no guards, own recursion form): a*(1-t) + b*t with t = (i+1)/N, a retarget starts
+// from the value used by the last processed sample. Reports the peak |state|.
+std::vector<double> modelRun(const SvfCoeffs& start, const std::vector<RampEvent>& ev, const std::vector<float>& x,
+                             double* peak = nullptr)
+{
+    SvfCoeffs cur = start, from = start, to = start;
+    int len = 0, done = 0;
+    double ic1 = 0.0, ic2 = 0.0, pk = 0.0;
+    std::vector<double> y(x.size());
+    std::size_t e = 0;
+    for (std::size_t i = 0; i < x.size(); ++i) {
+        for (; e < ev.size() && ev[e].at == i; ++e) {
+            if (ev[e].snap || ev[e].n <= 0) { cur = to = ev[e].c; len = done = 0; }
+            else { from = cur; to = ev[e].c; len = ev[e].n; done = 0; }
+        }
+        if (done < len) {
+            ++done;
+            const double t = static_cast<double>(done) / static_cast<double>(len);
+            const auto mix = [t](double a, double b) { return a * (1.0 - t) + b * t; };
+            cur = SvfCoeffs{mix(from.g, to.g), mix(from.k, to.k), mix(from.m0, to.m0), mix(from.m1, to.m1),
+                            mix(from.m2, to.m2)};
+        }
+        const double v0 = static_cast<double>(x[i]);
+        const double v1 = (ic1 + cur.g * (v0 - ic2)) / (1.0 + cur.g * (cur.g + cur.k)), v2 = ic2 + cur.g * v1;
+        const double out = cur.m0 * v0 + cur.m1 * v1 + cur.m2 * v2;
+        y[i] = std::isnan(out) ? 0.0 : std::clamp(out, -static_cast<double>(kFltMax), static_cast<double>(kFltMax));
+        ic1 = 2.0 * v1 - ic1;
+        ic2 = 2.0 * v2 - ic2;
+        pk = std::max({pk, std::fabs(ic1), std::fabs(ic2)});
+    }
+    if (peak != nullptr) *peak = pk;
+    return y;
+}
+
+// Runs l (and r when given) in chunks, applying each event before the sample it is scheduled at, so any chunk
+// size makes the calls land on the same absolute samples.
+void splitRun(SvfFilter& f, std::vector<float>& l, std::vector<float>* r, const std::vector<RampEvent>& ev,
+              std::size_t chunk)
+{
+    std::size_t pos = 0, e = 0;
+    while (pos < l.size()) {
+        for (; e < ev.size() && ev[e].at <= pos; ++e) {
+            if (ev[e].snap) f.setCoeffs(ev[e].c);
+            else f.setTarget(ev[e].c, ev[e].n);
+        }
+        const std::size_t stop = e < ev.size() ? std::min(ev[e].at, l.size()) : l.size();
+        const int n = static_cast<int>(std::min(chunk, stop - pos));
+        float* ch[2] = {l.data() + pos, r != nullptr ? r->data() + pos : nullptr};
+        f.process(ch, r != nullptr ? 2 : 1, n);
+        pos += static_cast<std::size_t>(n);
+    }
+}
+
+std::vector<float> rampRun(const SvfCoeffs& start, const std::vector<RampEvent>& ev, std::vector<float> x,
+                           std::size_t chunk = 0)
+{
+    SvfFilter f;
+    f.setCoeffs(start);
+    splitRun(f, x, nullptr, ev, chunk == 0 ? x.size() : chunk);
+    return x;
+}
+
+bool tailEqual(const std::vector<float>& a, const std::vector<float>& b, std::size_t from)
+{
+    return a.size() == b.size() && std::memcmp(a.data() + from, b.data() + from, (a.size() - from) * sizeof(float)) == 0;
+}
+
+std::vector<SvfCoeffs> invalidTargets()
+{
+    const SvfCoeffs good = lowPass();
+    std::vector<SvfCoeffs> bad;
+    for (double v : {kNaN, 0.0, -1.0, kInf}) {
+        SvfCoeffs c = good; c.g = v; bad.push_back(c);
+        c = good; c.k = v; bad.push_back(c);
+    }
+    for (double v : {kNaN, kInf, -kInf}) {
+        SvfCoeffs c = good; c.m0 = v; bad.push_back(c);
+        c = good; c.m1 = v; bad.push_back(c);
+        c = good; c.m2 = v; bad.push_back(c);
+    }
+    return bad;
+}
 } // namespace
 
 // ================= SF-1 API, purity and build constraints =================
@@ -247,6 +344,14 @@ TEST_CASE("SvfFilter is noexcept and trivially copyable", "[svf][SF-1]")
     STATIC_REQUIRE(noexcept(f.process(ch, 1, 0)));
     STATIC_REQUIRE(std::is_trivially_copyable_v<SvfFilter>);
     STATIC_REQUIRE(SvfFilter::kMaxChannels == 2);
+}
+
+TEST_CASE("setTarget is noexcept and the class stays trivially copyable", "[svf][SF-1]")
+{
+    SvfFilter f;
+    SvfCoeffs c;
+    STATIC_REQUIRE(noexcept(f.setTarget(c, 1)));
+    STATIC_REQUIRE(std::is_trivially_copyable_v<SvfFilter>);
 }
 
 // ================= SF-2 Lifecycle and coefficient snap =================
@@ -374,6 +479,292 @@ TEST_CASE("Settled output equals the slice-1 oracle in every mode", "[svf][SF-2]
     double s0[2] = {0.0, 0.0};
     oracleRun(cancel, s0, ref.data(), ref.size());
     CHECK(bitEqual(filtered(cancel, impulse), ref));
+}
+
+// ================= SF-11 / SF-12 Ramps (setTarget) =================
+
+TEST_CASE("Gain probe ramps linearly and lands exactly", "[svf][SF-11]")
+{
+    for (std::size_t n : {std::size_t{2}, std::size_t{4}, std::size_t{16}}) {
+        SvfFilter f;
+        f.setCoeffs(gainProbe(0.0));
+        f.setTarget(gainProbe(1.0), static_cast<int>(n));
+        const std::vector<float> y = runMono(f, ones(n + 2));
+        CAPTURE(n);
+        for (std::size_t i = 0; i < n; ++i) CHECK(y[i] == static_cast<float>(i + 1) / static_cast<float>(n));
+        CHECK(y[n] == 1.0f);
+        CHECK(y[n + 1] == 1.0f);
+    }
+    SvfFilter f;
+    f.setCoeffs(gainProbe(0.0));
+    f.setTarget(gainProbe(1.0), 4);
+    REQUIRE(runMono(f, ones(5)) == (std::vector<float>{0.25f, 0.5f, 0.75f, 1.0f, 1.0f}));
+}
+
+TEST_CASE("Retarget starts from the current value", "[svf][SF-12]")
+{
+    auto twoFrames = [](SvfFilter& f) {
+        f.setCoeffs(gainProbe(0.0));
+        f.setTarget(gainProbe(1.0), 4);
+        runMono(f, ones(2)); // the last value used is 0.5
+    };
+    SvfFilter a, b;
+    twoFrames(a);
+    twoFrames(b);
+    a.setTarget(gainProbe(1.5), 4);
+    REQUIRE(runMono(a, ones(5)) == (std::vector<float>{0.75f, 1.0f, 1.25f, 1.5f, 1.5f}));
+    b.setTarget(gainProbe(1.5), 4); // two calls with no sample in between: the second keeps the same start
+    b.setTarget(gainProbe(2.0), 4);
+    REQUIRE(runMono(b, ones(5)) == (std::vector<float>{0.875f, 1.25f, 1.625f, 2.0f, 2.0f}));
+
+    const SvfCoeffs A = gridCoeffs(SvfMode::LowPass, 500.0, 2.0, kFs), B = gridCoeffs(SvfMode::HighPass, 3000.0, kQ, kFs);
+    const std::vector<RampEvent> ev = {{0, A, 1000}, {300, B, 500}};
+    const std::vector<float> in = noise(2300, 91u), y = rampRun(SvfCoeffs{}, ev, in);
+    CHECK(worstError(y, modelRun(SvfCoeffs{}, ev, in)) <= kRefTol);
+    CHECK(bitEqual(y, rampRun(SvfCoeffs{}, ev, in, 1)));
+    CHECK(bitEqual(y, rampRun(SvfCoeffs{}, ev, in, 77)));
+}
+
+TEST_CASE("Repeated identical target is a no-op", "[svf][SF-12]")
+{
+    const SvfCoeffs A = gridCoeffs(SvfMode::HighPass, 2000.0, 2.0, kFs);
+    const std::vector<float> in = noise(2000, 92u);
+    const std::vector<float> single = rampRun(SvfCoeffs{}, {{0, A, 1000}}, in);
+    std::vector<RampEvent> repeated;
+    for (std::size_t i = 0; i < 20; ++i) repeated.push_back({i * 100, A, 1000});
+    CHECK(worstError(single, modelRun(SvfCoeffs{}, {{0, A, 1000}}, in)) <= kRefTol); // a real ramp, not a snap
+    CHECK(bitEqual(rampRun(SvfCoeffs{}, repeated, in), single));
+    CHECK(bitEqual(rampRun(SvfCoeffs{}, {{0, A, 1000}, {999, A, 0, true}}, in), single)); // lands at sample 999
+    repeated.clear(); // settled: repeating the current target changes nothing
+    for (std::size_t i = 0; i < 20; ++i) repeated.push_back({i * 100, A, 1000});
+    CHECK(bitEqual(rampRun(A, repeated, in), rampRun(A, {}, in)));
+}
+
+TEST_CASE("Non-positive and unit lengths equal setCoeffs; setCoeffs cancels a ramp", "[svf][SF-11][SF-2]")
+{
+    const SvfCoeffs S = lowPass(), T = gridCoeffs(SvfMode::HighPass, 3000.0, 2.0, kFs);
+    const std::vector<float> in = noise(512, 93u);
+    const std::vector<float> snapped = rampRun(S, {{100, T, 0, true}}, in);
+    for (int n : {0, -1, std::numeric_limits<int>::min(), 1}) {
+        CAPTURE(n);
+        CHECK(bitEqual(rampRun(S, {{100, T, n}}, in), snapped));
+    }
+    // Mode ramp with equal g and k: only m0..m2 move, so a per-sample setCoeffs with interpolated mix matches.
+    const SvfCoeffs A = gridCoeffs(SvfMode::LowPass, kFc, 2.0, kFs), B = gridCoeffs(SvfMode::HighPass, kFc, 2.0, kFs);
+    REQUIRE((A.g == B.g && A.k == B.k));
+    constexpr int kN = 100;
+    const std::vector<float> x = noise(300, 94u);
+    SvfFilter ref;
+    ref.setCoeffs(A);
+    std::vector<float> expected = x;
+    const double inv = 1.0 / kN;
+    for (std::size_t i = 0; i < x.size(); ++i) {
+        const double t = static_cast<double>(i + 1) * inv;
+        const auto at = [t](double a, double b) { return a + t * (b - a); };
+        ref.setCoeffs(i + 1 >= static_cast<std::size_t>(kN) ? B : SvfCoeffs{A.g, A.k, at(A.m0, B.m0), at(A.m1, B.m1), at(A.m2, B.m2)});
+        float* ch[1] = {&expected[i]};
+        ref.process(ch, 1, 1);
+    }
+    CHECK(bitEqual(rampRun(A, {{0, B, kN}}, x), expected));
+    // A ramp is cancelled by setCoeffs (even with the target's own value) and by N <= 0: the probe sits at the snapped value.
+    for (int how = 0; how < 3; ++how) {
+        SvfFilter f;
+        f.setCoeffs(gainProbe(0.0));
+        f.setTarget(gainProbe(1.0), 1000);
+        runMono(f, ones(300));
+        if (how == 0) f.setCoeffs(gainProbe(1.0));
+        else if (how == 1) f.setTarget(gainProbe(1.0), 0);
+        else f.setCoeffs(gainProbe(0.25));
+        const std::vector<float> y = runMono(f, ones(700));
+        CAPTURE(how);
+        CHECK(std::all_of(y.begin(), y.end(), [how](float s) { return s == (how == 2 ? 0.25f : 1.0f); }));
+    }
+}
+
+// With g = 1, k = 2 an impulse at sample p gives v1 = v2 = 0.25 there, and the mix {1e9, -2e9, -2e9 + 0.3} cancels
+// to ~0.075 * t, so the float output exposes a last-bit difference in t. A per-sample setCoeffs with the closed form
+// (value from start, target, N and position only) must match bit for bit: an accumulated t would not.
+TEST_CASE("Ramp values depend only on the position", "[svf][SF-11]")
+{
+    const SvfCoeffs S{1.0, 2.0, 0.0, 0.0, 0.0}, C{1.0, 2.0, 1.0e9, -2.0e9, -2.0e9 + 0.3};
+    for (int n : {10, 49}) {
+        const double inv = 1.0 / n;
+        for (std::size_t p = 0; p + 1 < static_cast<std::size_t>(n); ++p) {
+            std::vector<float> x(p + 2, 0.0f), expected;
+            x[p] = 1.0f;
+            expected = x;
+            SvfFilter ref;
+            ref.setCoeffs(S);
+            for (std::size_t i = 0; i < x.size(); ++i) {
+                const double t = static_cast<double>(i + 1) * inv;
+                const auto at = [t](double a, double b) { return a + t * (b - a); };
+                ref.setCoeffs(SvfCoeffs{1.0, 2.0, at(S.m0, C.m0), at(S.m1, C.m1), at(S.m2, C.m2)});
+                float* ch[1] = {&expected[i]};
+                ref.process(ch, 1, 1);
+            }
+            CAPTURE(n, p);
+            CHECK(bitEqual(rampRun(S, {{0, C, n}}, x), expected));
+        }
+    }
+}
+
+TEST_CASE("Landing is bit-exact", "[svf][SF-11]")
+{
+    const SvfCoeffs S = lowPass(), T = gridCoeffs(SvfMode::Notch, 4000.0, 5.0, kFs);
+    for (int n : {1, 2, 16, 1000}) {
+        SvfFilter a;
+        a.setCoeffs(S);
+        runMono(a, noise(64, 95u));
+        a.setTarget(T, n);
+        runMono(a, noise(static_cast<std::size_t>(n - 1), 96u));
+        SvfFilter b = a;
+        b.setCoeffs(T);
+        const std::vector<float> in = noise(4096, 97u);
+        CAPTURE(n);
+        CHECK(bitEqual(runMono(a, in), runMono(b, in)));
+    }
+    // N = 49: N * (1.0 / N) != 1, so a closed form evaluated at t = 1 would miss 0.1 by about 1e-4 here.
+    SvfFilter f;
+    f.setCoeffs(gainProbe(1.0e12));
+    f.setTarget(gainProbe(0.1), 49);
+    const std::vector<float> y = runMono(f, ones(50));
+    CHECK(y[48] == 0.1f);
+    CHECK(y[49] == 0.1f);
+}
+
+TEST_CASE("reset and prepare cancel a ramp", "[svf][SF-2]")
+{
+    const SvfCoeffs T = gridCoeffs(SvfMode::HighPass, 3000.0, 2.0, kFs);
+    SvfFilter f;
+    f.setCoeffs(lowPass());
+    f.setTarget(T, 1000);
+    runMono(f, noise(300, 98u));
+    f.reset(); // jumps to the target
+    CHECK(bitEqual(runMono(f, impulseOf(1.0f, 256)), filtered(T, impulseOf(1.0f, 256))));
+
+    SvfFilter g;
+    g.setCoeffs(lowPass());
+    g.setTarget(T, 1000);
+    runMono(g, noise(300, 98u));
+    g.prepare();
+    const std::vector<float> in = noise(256, 99u);
+    CHECK(bitEqual(runMono(g, in), in));
+}
+
+TEST_CASE("Null channels advance the ramp, early-return calls do not", "[svf][SF-2]")
+{
+    auto probe = [] {
+        SvfFilter f;
+        f.setCoeffs(gainProbe(0.0));
+        f.setTarget(gainProbe(1.0), 8);
+        return f;
+    };
+    SvfFilter all = probe();
+    float* none[2] = {nullptr, nullptr};
+    all.process(none, 2, 4); // advances by 4 frames
+    CHECK(runMono(all, ones(5)) == (std::vector<float>{0.625f, 0.75f, 0.875f, 1.0f, 1.0f}));
+
+    SvfFilter early = probe();
+    std::vector<float> x = ones(4);
+    float* ch[1] = {x.data()};
+    early.process(ch, 1, 0);
+    early.process(ch, 1, -1);
+    early.process(ch, 0, 4);
+    early.process(nullptr, 2, 4);
+    CHECK(runMono(early, ones(9)) == (std::vector<float>{0.125f, 0.25f, 0.375f, 0.5f, 0.625f, 0.75f, 0.875f, 1.0f, 1.0f}));
+
+    // One null channel: the ramp advances, the null channel's state stays zero (zero input keeps it zero in the reference).
+    const SvfCoeffs S = lowPass(), T = gridCoeffs(SvfMode::HighPass, 3000.0, 2.0, kFs);
+    SvfFilter f, r;
+    f.setCoeffs(S);
+    f.setTarget(T, 400);
+    r.setCoeffs(S);
+    r.setTarget(T, 400);
+    std::vector<float> y1 = noise(150, 100u), y2 = y1, zeros(150, 0.0f);
+    float* oneNull[2] = {nullptr, y1.data()};
+    float* viaZeros[2] = {zeros.data(), y2.data()};
+    f.process(oneNull, 2, 150);
+    r.process(viaZeros, 2, 150);
+    CHECK(bitEqual(y1, y2));
+    std::vector<float> l1 = noise(300, 101u), r1 = noise(300, 102u), l2 = l1, r2 = r1;
+    processStereo(f, l1, r1);
+    processStereo(r, l2, r2);
+    CHECK(bitEqual(l1, l2));
+    CHECK(bitEqual(r1, r2));
+}
+
+TEST_CASE("Ramp output matches the double model on grid G", "[svf][SF-11][SF-3]")
+{
+    const std::vector<float> in = noise(4096, 103u);
+    for (std::size_t mi = 0; mi < 6; ++mi)
+        for (int n : {16, 1000})
+            for (double fc0 : {100.0, 8000.0}) for (double q0 : {0.707, 10.0})
+                for (double fc1 : {100.0, 8000.0}) for (double q1 : {0.707, 10.0}) {
+                    if (fc0 == fc1 && q0 == q1) continue;
+                    const SvfCoeffs a = gridCoeffs(kModes[mi], fc0, q0, kFs), b = gridCoeffs(kModes[(mi + 1) % 6], fc1, q1, kFs);
+                    const std::vector<RampEvent> ev = {{0, b, n}};
+                    CAPTURE(mi, n, fc0, q0, fc1, q1);
+                    CHECK(worstError(rampRun(a, ev, in), modelRun(a, ev, in)) <= kRefTol);
+                }
+}
+
+TEST_CASE("Huge ramp length stays finite and near the start", "[svf][SF-11]")
+{
+    const SvfCoeffs a = lowPass(), b = gridCoeffs(SvfMode::LowPass, 2000.0, kQ, kFs);
+    const std::vector<float> in = noise(65536, 104u);
+    const std::vector<float> y = rampRun(a, {{0, b, std::numeric_limits<int>::max()}}, in), yStart = filtered(a, in);
+    REQUIRE(allFinite(y));
+    double peak = 1.0, worst = 0.0;
+    for (float s : yStart) peak = std::max(peak, static_cast<double>(std::fabs(s)));
+    for (std::size_t i = 0; i < y.size(); ++i) worst = std::max(worst, static_cast<double>(std::fabs(y[i] - yStart[i])));
+    CHECK(worst <= 1e-3 * peak);
+}
+
+TEST_CASE("An invalid target ramps to pass-through", "[svf][SF-10][SF-11]")
+{
+    const SvfCoeffs S = gridCoeffs(SvfMode::LowPass, 1000.0, 10.0, kFs);
+    const SvfCoeffs V = gridCoeffs(SvfMode::HighPass, 3000.0, 2.0, kFs);
+    const std::vector<float> in = noise(4096, 105u, 2.0f); // full scale
+    for (const SvfCoeffs& x : invalidTargets())
+        for (bool midRamp : {false, true}) {
+            std::vector<RampEvent> ev;
+            if (midRamp) ev.push_back({0, V, 1000});
+            const std::size_t call = midRamp ? 200 : 0;
+            ev.push_back({call, x, 512});
+            std::vector<RampEvent> modelEv = ev;
+            modelEv.back().c = SvfCoeffs{};
+            const std::vector<float> y = rampRun(S, ev, in);
+            CAPTURE(midRamp, x.g, x.k, x.m0, x.m1, x.m2);
+            REQUIRE(allFinite(y));
+            CHECK(worstError(y, modelRun(S, modelEv, in)) <= kRefTol);
+            CHECK(tailEqual(y, in, call + 511));
+        }
+}
+
+TEST_CASE("Ramps are independent of chunk size", "[svf][SF-8]")
+{
+    const std::vector<float> n0 = noise(8192, 106u), n1 = noise(8192, 107u);
+    for (double fs : kRates)
+        for (std::size_t mi = 0; mi < 6; ++mi) {
+            const auto c = [&](std::size_t off, double fc, double res) { return makeSvfCoeffs(fc, res, kModes[(mi + off) % 6], fs); };
+            const std::vector<RampEvent> ev = {{0, c(0, 800.0, 0.5), 3000},
+                                               {1000, c(1, 3000.0, 0.8), 1500},
+                                               {2000, c(2, 200.0, 0.2), 0, true},
+                                               {5000, c(3, 5000.0, 0.9), 600}};
+            auto run = [&](std::size_t chunk) {
+                SvfFilter f;
+                std::vector<float> l = n0, r = n1;
+                splitRun(f, l, &r, ev, chunk);
+                return std::make_pair(l, r);
+            };
+            const auto whole = run(8192);
+            for (std::size_t chunk : {std::size_t{1}, std::size_t{7}, std::size_t{512}, std::size_t{4096}}) {
+                const auto got = run(chunk);
+                CAPTURE(fs, mi, chunk);
+                CHECK(bitEqual(got.first, whole.first));
+                CHECK(bitEqual(got.second, whole.second));
+            }
+        }
 }
 
 // ================= SF-3 Frequency response at constant coefficients =================

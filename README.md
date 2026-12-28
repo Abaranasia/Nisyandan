@@ -9,8 +9,11 @@ Bootstrap only. The plugin is a stereo pass-through with an empty parameter tree
 editor showing only the title. No audio filter and no modulation yet.
 
 Core: the state-variable filter design maths and analytic frequency response (`SvfDesign.h`: parameter mappings,
-coefficients, mode mixes, response/magnitude/dB/phase) and the per-sample processor `SvfFilter.h` (constant
-coefficients, up to two channels) are in and tested; coefficient ramping is pending (`svf-filter-ramp`).
+coefficients, mode mixes, response/magnitude/dB/phase) and the per-sample processor `SvfFilter.h` (up to two
+channels) are in and tested. `SvfFilter::setCoeffs` snaps to new coefficients; `SvfFilter::setTarget(coeffs, n)`
+ramps `g`, `k` and the mix linearly over `n` samples and lands exactly on the target (`n <= 0` snaps, repeating
+the current target is a no-op). The caller owns the control grid and should smooth the cutoff in octaves, because
+`g` is steep near 0.49 * fs.
 
 ## Build and test
 
