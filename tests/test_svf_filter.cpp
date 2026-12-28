@@ -767,6 +767,57 @@ TEST_CASE("Ramps are independent of chunk size", "[svf][SF-8]")
         }
 }
 
+TEST_CASE("Extreme alternating retargets stay finite and bounded", "[svf][SF-13]")
+{
+    constexpr std::size_t kLen = 65536;
+    const std::vector<float> signals[2] = {noise(kLen, 108u, 2.0f), ones(kLen)};
+    for (double fs : kRates)
+        for (SvfMode mode : kModes) {
+            const SvfCoeffs a = makeSvfCoeffs(5.0, 1.0, mode, fs), b = makeSvfCoeffs(0.49 * fs, 1.0, mode, fs);
+            for (std::size_t period : {std::size_t{1}, std::size_t{3}, std::size_t{16}, std::size_t{1000}})
+                for (int n : {1, 2, 16, 1000}) {
+                    std::vector<RampEvent> ev;
+                    for (std::size_t at = 0, i = 0; at < kLen; at += period, ++i) ev.push_back({at, i % 2 == 0 ? b : a, n});
+                    for (const std::vector<float>& in : signals) {
+                        const std::vector<float> y = rampRun(a, ev, in);
+                        double peak = 0.0;
+                        const std::vector<double> model = modelRun(a, ev, in, &peak);
+                        CAPTURE(fs, mode, period, n, in[0]);
+                        REQUIRE(allFinite(y));
+                        CHECK(*std::max_element(y.begin(), y.end(), [](float p, float q) { return std::fabs(p) < std::fabs(q); }) <= 1e3f);
+                        CHECK(peak < 1e6);                      // the state guard is not involved
+                        CHECK(worstError(y, model) <= kRefTol); // so the unguarded model must match
+                    }
+                }
+        }
+}
+
+// ================= SF-14 Zipper reduction =================
+
+TEST_CASE("Ramps reduce the zipper metric against a snap", "[svf][SF-14]")
+{
+    constexpr std::size_t kT0 = 4809, kN = 512, kLen = kT0 + kN + 512;
+    std::vector<float> in(kLen);
+    for (std::size_t i = 0; i < kLen; ++i) in[i] = static_cast<float>(0.5 * std::sin(2.0 * kPi * 1000.0 / kFs * static_cast<double>(i)));
+    const auto zipper = [](const std::vector<float>& y) {
+        double d = 0.0;
+        for (std::size_t i = kT0; i < kLen; ++i) d = std::max(d, static_cast<double>(std::fabs(y[i] - y[i - 1])));
+        return d;
+    };
+    struct Case { SvfCoeffs from, to; };
+    const Case cases[] = {
+        {gridCoeffs(SvfMode::HighPass, 500.0, kQ, kFs), gridCoeffs(SvfMode::HighPass, 8000.0, kQ, kFs)},
+        {makeSvfCoeffs(1000.0, 0.0, SvfMode::BandPass, kFs), makeSvfCoeffs(1000.0, 1.0, SvfMode::BandPass, kFs)},
+        {gridCoeffs(SvfMode::LowPass, 1000.0, kQ, kFs), gridCoeffs(SvfMode::HighPass, 1000.0, kQ, kFs)}};
+    for (const Case& c : cases) {
+        const double ramp = zipper(rampRun(c.from, {{kT0, c.to, static_cast<int>(kN)}}, in));
+        const double snap = zipper(rampRun(c.from, {{kT0, c.to, 0, true}}, in));
+        CAPTURE(c.from.g, c.to.g, ramp, snap);
+        CHECK(ramp <= 0.5 * snap);
+        CHECK(ramp <= 0.15);
+    }
+}
+
 // ================= SF-3 Frequency response at constant coefficients =================
 
 TEST_CASE("Output matches the double reference biquad on grid G", "[svf][SF-3]")
