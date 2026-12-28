@@ -20,6 +20,8 @@ Chain strategy: size-exception
 
 Honest numbers: whole PR is ~1250 lines (docs ~650 + code/tests ~600). Against 800 it only fits if reviewers exclude the docs-only commit; code + tests stay under 800 even with ~30% overrun (~780). The two-commit split and size exception are confirmed.
 
+> **Correction (2026-12-28):** the code + tests figures above (~600, ~780 worst case) are superseded. Actual changed lines for code, tests, README and CMake were 818 (804 in the four new source and test files). A recorded size exception was accepted by the user on 2026-12-28.
+
 ### Suggested Work Units
 
 | Unit | Goal | Likely PR | Focused test command | Runtime harness | Rollback boundary |

@@ -70,3 +70,11 @@ SUGGESTION
 1. Header gives SvfCoeffs default member initialisers and adds public SvfMix, constants not in spec REQ-1 (still an aggregate in C++14+); document in design.
 2. Plugin build not re-run (no plugin files changed, per task 4.2).
 3. Build in a Temp directory yields stale incremental builds; use a non-Temp location for CI-like scratch builds.
+
+## Post-verify addendum (2026-12-28)
+
+The verdict and findings above are unchanged. Their status after the post-verify fixes:
+- WARNING 1 (1e-10 floor not pinned): resolved. Test `svfMagnitudeDb floor value is 1e-10` now fails under the 1e-300 mutation.
+- WARNING 2 (no formal TDD Cycle Evidence table): resolved by the TDD Cycle Evidence table in `openspec/changes/archive/2026-12-28-svf-design/tasks.md`.
+- WARNING 3 (NaN magnitude branch not demonstrated): resolved by spec wording. The REQ-9 NaN arm is defensive-only and unreachable via the public API.
+- Final suite: 44 tests (32 `[svf]` cases, 14640 assertions). The counts of 43 tests and 31 `[svf]` cases above predate the post-verify test.

@@ -84,3 +84,5 @@ None.
 - 800-line budget risk: Medium for code and tests, size exception recorded for the docs-only commit
 - Chained PRs needed: No. Delivery: one PR, two commits (docs-only, then code and tests)
 - Decision needed before apply: No (resolved by the user: two commits, one PR)
+
+> **Correction (2026-12-28):** the code + tests estimates above (~450-470, ~600 lines, ~780 worst case) are superseded. Actual changed lines for code, tests, README and CMake were 818 (804 in the four new source and test files). A recorded size exception was accepted by the user on 2026-12-28.
