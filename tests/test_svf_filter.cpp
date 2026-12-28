@@ -205,6 +205,33 @@ double measuredGain(const SvfCoeffs& c, double f, double fs)
     }
     return 2.0 / kN * std::hypot(sc, cs) / 0.5;
 }
+
+// ---- Slice-1 oracle: the guarded recursion exactly as the constant-coefficient filter ran it ----
+double oracleGuard(double x)
+{
+    const double a = std::fabs(x);
+    return (a > 1.0e-20 && a < 1.0e6) ? x : 0.0;
+}
+float oracleOut(double y)
+{
+    constexpr double kMax = static_cast<double>(std::numeric_limits<float>::max());
+    if (std::isnan(y)) return 0.0f;
+    return static_cast<float>(y > kMax ? kMax : (y < -kMax ? -kMax : y));
+}
+// One channel, one call, constant coefficients, state carried in/out so chunked calls can be compared.
+void oracleRun(const SvfCoeffs& c, double (&ic)[2], float* x, std::size_t n)
+{
+    const double a1 = 1.0 / (1.0 + c.g * (c.g + c.k)), a2 = c.g * a1, a3 = c.g * a2;
+    for (std::size_t i = 0; i < n; ++i) {
+        const double v0 = std::isfinite(x[i]) ? static_cast<double>(x[i]) : 0.0;
+        const double v3 = v0 - ic[1];
+        const double v1 = a1 * ic[0] + a2 * v3;
+        const double v2 = ic[1] + a2 * ic[0] + a3 * v3;
+        x[i] = oracleOut(c.m0 * v0 + c.m1 * v1 + c.m2 * v2);
+        ic[0] = oracleGuard(2.0 * v1 - ic[0]);
+        ic[1] = oracleGuard(2.0 * v2 - ic[1]);
+    }
+}
 } // namespace
 
 // ================= SF-1 API, purity and build constraints =================
@@ -313,6 +340,40 @@ TEST_CASE("Empty calls do not change the state", "[svf][SF-2]")
     out.insert(out.end(), tail.begin(), tail.end());
     REQUIRE(bitEqual(out, runMono(b, in)));
     REQUIRE(worstError(out, refBiquad(SvfMode::BandPass, 2000.0, 2.0, kFs, in)) <= kRefTol);
+}
+
+// Characterisation test: green on the slice-1 header, it pins the frame body bit for bit across the `tick` extraction.
+TEST_CASE("Settled output equals the slice-1 oracle in every mode", "[svf][SF-2][SF-3]")
+{
+    const std::vector<float> n0 = noise(4096, 81u), n1 = noise(4096, 82u, 3.0f);
+    for (SvfMode mode : kModes)
+        for (std::size_t chunk : {std::size_t{4096}, std::size_t{7}}) {
+            const SvfCoeffs c = gridCoeffs(mode, kCutoffs[2], kQs[3], kFs);
+            std::vector<float> o0 = n0, o1 = n1;
+            double s0[2] = {0.0, 0.0}, s1[2] = {0.0, 0.0};
+            SvfFilter f;
+            f.setCoeffs(c);
+            std::vector<float> l = n0, r = n1;
+            for (std::size_t pos = 0; pos < l.size(); pos += chunk) {
+                const std::size_t n = std::min(chunk, l.size() - pos);
+                oracleRun(c, s0, o0.data() + pos, n);
+                oracleRun(c, s1, o1.data() + pos, n);
+                float* ch[2] = {l.data() + pos, r.data() + pos};
+                f.process(ch, 2, static_cast<int>(n));
+            }
+            CAPTURE(static_cast<int>(mode), chunk);
+            CHECK(bitEqual(l, o0));
+            CHECK(bitEqual(r, o1));
+        }
+    // Cancelling mix: with g = 1, k = 2 an impulse gives v0 = 1, v1 = v2 = 0.25, so the three terms are 1e9, -5e8 and
+    // -5e8 + 0.075 and sum to ~0.075. The float output then exposes the rounding of every partial sum, i.e. the order
+    // of the three additions (the noise inputs above cannot see that).
+    const SvfCoeffs cancel{1.0, 2.0, 1.0e9, -2.0e9, -2.0e9 + 0.3};
+    const std::vector<float> impulse = impulseOf(1.0f, 8);
+    std::vector<float> ref = impulse;
+    double s0[2] = {0.0, 0.0};
+    oracleRun(cancel, s0, ref.data(), ref.size());
+    CHECK(bitEqual(filtered(cancel, impulse), ref));
 }
 
 // ================= SF-3 Frequency response at constant coefficients =================

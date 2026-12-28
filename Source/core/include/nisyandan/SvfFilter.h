@@ -50,15 +50,7 @@ public:
         }
         for (int i = 0; i < numSamples; ++i) {
             for (int a = 0; a < active; ++a) {
-                ChannelState& s = *st[a];
-                const float in = buf[a][i];
-                const double v0 = std::isfinite(in) ? static_cast<double>(in) : 0.0;
-                const double v3 = v0 - s.ic2eq;
-                const double v1 = run_.a1 * s.ic1eq + run_.a2 * v3;
-                const double v2 = s.ic2eq + run_.a2 * s.ic1eq + run_.a3 * v3;
-                buf[a][i] = toOutput(run_.m0 * v0 + run_.m1 * v1 + run_.m2 * v2);
-                s.ic1eq = guardState(2.0 * v1 - s.ic1eq);
-                s.ic2eq = guardState(2.0 * v2 - s.ic2eq);
+                buf[a][i] = tick(*st[a], run_, buf[a][i]);
             }
         }
     }
@@ -97,6 +89,19 @@ private:
         const double a1 = 1.0 / (1.0 + c.g * (c.g + c.k));
         const double a2 = c.g * a1;
         return {a1, a2, c.g * a2, c.m0, c.m1, c.m2};
+    }
+
+    // One frame of one channel: sanitised input in, guarded state out. Returns the output sample.
+    static float tick(ChannelState& s, const Run& r, float in) noexcept
+    {
+        const double v0 = std::isfinite(in) ? static_cast<double>(in) : 0.0;
+        const double v3 = v0 - s.ic2eq;
+        const double v1 = r.a1 * s.ic1eq + r.a2 * v3;
+        const double v2 = s.ic2eq + r.a2 * s.ic1eq + r.a3 * v3;
+        const float out = toOutput(r.m0 * v0 + r.m1 * v1 + r.m2 * v2);
+        s.ic1eq = guardState(2.0 * v1 - s.ic1eq);
+        s.ic2eq = guardState(2.0 * v2 - s.ic2eq);
+        return out;
     }
 
     Run run_ = derive(SvfCoeffs{});
