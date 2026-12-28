@@ -7,11 +7,13 @@ namespace nisyandan {
 
 namespace {
 
-// A valid sample rate is finite and >= 1 Hz. Anything else (NaN, inf, <= 0, subnormal, (0, 1)) falls back,
-// so 0.49 * fs can never round to zero.
+// A valid sample rate is finite and in [1, kSvfMaxSampleRate] Hz. Anything else (NaN, inf, <= 0, subnormal,
+// (0, 1), > 1e9) falls back, so 0.49 * fs can never round to zero and pi * fc / fs can never underflow or
+// overflow.
 double effectiveSampleRate(double sampleRate) noexcept
 {
-    return (std::isfinite(sampleRate) && sampleRate >= 1.0) ? sampleRate : kSvfFallbackSampleRate;
+    return (std::isfinite(sampleRate) && sampleRate >= 1.0 && sampleRate <= kSvfMaxSampleRate) ? sampleRate
+                                                                                                : kSvfFallbackSampleRate;
 }
 
 // k clamped to [kSvfMinK, kSvfMaxK]; NaN maps to the maximum (the most damped, always safe).

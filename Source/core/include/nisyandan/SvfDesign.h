@@ -21,8 +21,9 @@ struct SvfCoeffs {
 
 inline constexpr double kSvfMinCutoffHz = 5.0;
 inline constexpr double kSvfMaxCutoffRatio = 0.49; // of the sample rate
-// A valid sample rate is finite and >= 1 Hz; anything else is replaced by this value.
+// A valid sample rate is finite and in [1, kSvfMaxSampleRate] Hz; anything else is replaced by the fallback.
 inline constexpr double kSvfFallbackSampleRate = 48000.0;
+inline constexpr double kSvfMaxSampleRate = 1.0e9;
 inline constexpr double kSvfMinK = 0.02;
 inline constexpr double kSvfMaxK = 2.0;
 inline constexpr double kSvfMagnitudeFloor = 1.0e-10;

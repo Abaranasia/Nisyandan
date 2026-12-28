@@ -29,10 +29,10 @@ Verify (core): `cmake -S . -B build && cmake --build build --config Debug && cte
 
 ## Commit B: F1 fix
 
-- [ ] B.1 RED (`tests/test_svf_design.cpp`): "Sample rate above 1e9 is invalid" (REQ-3): `nextafter(1e9,+inf)`, 2e9, 1e300, 1e308, `DBL_MAX` with `fc` 1000 and 30000 must equal `fs`=48000 results (`==`); the `fc`=30000 equality is the true RED (finiteness already holds for most rates); `fs`=1e9 valid, `fc`=1e9 gives exactly `0.49*1e9`; `makeSvfCoeffs` equals the 48k value.
-- [ ] B.2 RED: extend "always finite" product with `fs` 1e9, `nextafter(1e9,+inf)`, 1e308, `DBL_MAX`; add "extreme valid rate" (`fs`=1e9, `fc` 5 and 1e9; `g` within 1e-12, `< 40`). Characterization if it passes at once; record which.
-- [ ] B.3 RED (`tests/test_svf_response.cpp`): `svfResponse` at `fs` > 1e9 `==` its 48k result. Run, confirm failures are equality mismatches.
-- [ ] B.4 GREEN: `SvfDesign.h` add `inline constexpr double kSvfMaxSampleRate = 1.0e9;`; `SvfDesign.cpp` `effectiveSampleRate` adds `&& sampleRate <= kSvfMaxSampleRate`; update comments stating the old rule. Run core suite Debug: green.
+- [x] B.1 RED (`tests/test_svf_design.cpp`): "Sample rate above 1e9 is invalid" (REQ-3): `nextafter(1e9,+inf)`, 2e9, 1e300, 1e308, `DBL_MAX` with `fc` 1000 and 30000 must equal `fs`=48000 results (`==`); the `fc`=30000 equality is the true RED (finiteness already holds for most rates); `fs`=1e9 valid, `fc`=1e9 gives exactly `0.49*1e9`; `makeSvfCoeffs` equals the 48k value.
+- [x] B.2 RED: extend "always finite" product with `fs` 1e9, `nextafter(1e9,+inf)`, 1e308, `DBL_MAX`; add "extreme valid rate" (`fs`=1e9, `fc` 5 and 1e9; `g` within 1e-12, `< 40`). Characterization if it passes at once; record which.
+- [x] B.3 RED (`tests/test_svf_response.cpp`): `svfResponse` at `fs` > 1e9 `==` its 48k result. Run, confirm failures are equality mismatches.
+- [x] B.4 GREEN: `SvfDesign.h` add `inline constexpr double kSvfMaxSampleRate = 1.0e9;`; `SvfDesign.cpp` `effectiveSampleRate` adds `&& sampleRate <= kSvfMaxSampleRate`; update comments stating the old rule. Run core suite Debug: green.
 
 ## Commit C: SvfFilter
 
