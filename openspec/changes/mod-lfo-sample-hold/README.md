@@ -8,12 +8,12 @@ State of the code left by `mod-lfo-core` (`Source/core/include/nisyandan/Lfo.h`)
 
 ## Verified
 
-The SplitMix64 hash vectors in the draft spec were verified against the published SplitMix64 reference (seed 0, first output `0xE220A8397B1DCDAF`). The mapping `v = (double)(hash >> 40) * 2^-23 - 1` is exact in float and never reaches +1.0f. The mapped floats have not been re-run against any `Lfo` code.
+Only the seed 0 first output `0xE220A8397B1DCDAF` was matched to the published SplitMix64 reference. The other hash vectors in the draft spec were computed with an independent Python implementation of the same algorithm, not matched to a published source. The mapping `v = (double)(hash >> 40) * 2^-23 - 1` is exact in float and never reaches +1.0f. The mapped floats have not been re-run against any `Lfo` code.
 
 ## Open questions inherited from the `mod-lfo-core` proposal
 
 1. Should `retrigger()` replay the same S&H value on each note, or move to the next value? The core default was: move to the next cycle; `reset()` replays.
-2. Should a public `value()` accessor semantics for S&H be revisited? (`value()` already exists in core and returns what the next `tick()` returns; check that it fits S&H.)
+2. Does the `value()` contract ("equals the next `tick()`") still hold for S&H when the effective cycle changes with a phase offset or `retrigger()`? (`value()` already exists in core; check that the S&H index it uses matches the one the next `tick()` uses in those cases.)
 3. Seed semantics: is any `uint64_t` valid including 0; does `setSeed` apply to the next evaluated value and keep phase and cycle (as drafted)?
 4. Per-LFO seeds: equal seeds give equal sequences, so two LFOs (cutoff and resonance) must be seeded differently. Decide where that is enforced (caller, or derived per instance).
 

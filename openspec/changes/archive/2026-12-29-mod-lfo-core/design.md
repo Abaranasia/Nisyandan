@@ -2,7 +2,9 @@
 
 > **Scope change (maintainer decision):** S&H and the seed are deferred to the follow-up change `mod-lfo-sample-hold`. Shipped: five shapes; `SampleAndHold = 5` is reserved and evaluates as Sine; `setSeed` stores a seed that has no effect (kept by `reset()`/`prepare()`). DEFERRED sections, kept as history: the S&H mapping row in Architecture Decisions, `randomAt`/`SampleHold` in the algorithm sketch, the S&H index column of "Lifecycle, exactly", S&H test model and rows 11-13 of the test table, hash mutants, the "Cut line" paragraph (now applied differently: S&H left the change instead of a follow-up PR), and the S&H open question and addendum bullets. Names in the sketch differ from the shipped code: spec wins (`setRateHz`, `SampleAndHold`, `phase()`/`cycle()` accessors).
 >
-> **Size exception (accepted by the maintainer):** commit 1 is 869 changed lines and commit 2 is 132 (~1000 total), over the 800 budget. `Lfo.h` is ~140 lines; the tests are data-heavy and back a 43-mutant suite.
+> Leftovers superseded by the final scope: the "Long-run drift" section and test row 14 (7 Hz / 9,999,750 ticks with an S&H check) were replaced by the 3 Hz / 1e7 ticks test without S&H; the 1 Hz default question is resolved (pinned by the LFO-2 default-rate test); the Review Workload Forecast commit plan (commit 2 = S&H, 3 = drift) is superseded.
+>
+> **Size exception (accepted by the maintainer):** commit 95736d7 is 869 changed lines, the test commit 352b854 = 132 lines (+116/-16), the cleanup commit 1bc97e2 = 45 lines (+41/-4); branch total +1007/-1 (~1000), over the 800 budget. In these historical documents "commit 2" (tasks 2.x) refers to the deferred S&H commit, not to 352b854. `Lfo.h` is ~140 lines; the tests are data-heavy and back a 43-mutant suite.
 
 ## Technical Approach
 
@@ -135,7 +137,7 @@ Unit tests only, Debug and Release.
 - **Exact grid:** control rate 1024, integer rates (5, 50), offsets in 1/1024 steps. Every phase is exact, so saws, triangle, square and S&H are compared with `==`, edges included.
 - **Inexact grid:** control rate 1500, rates 0.1, 7 and 49.9 Hz (`D` = 15000), 1e5 ticks. Sine and triangle within 1e-6 everywhere; for the discontinuous shapes, skip ticks whose model phase is exactly on an edge.
 - **Shapes:** a different form from production, for example triangle as `1 - 4*|q - 0.5|` with `q = frac(p + 0.25)`.
-- **S&H:** a sequential SplitMix64 generator (`state += gamma`, then mix), mapped with float arithmetic. First check it against the known vectors: seed 0 gives `E220A8397B1DCDAF`, `6E789E6AA1B965F4`, `06C45D188009454F`; seed 1234567 gives `6457827717110365317`, `3203168211198807973`, `9817491932198370423`. These literals were written from memory: confirm them against a published source during apply.
+- **S&H:** a sequential SplitMix64 generator (`state += gamma`, then mix), mapped with float arithmetic. First check it against the known vectors: seed 0 gives `E220A8397B1DCDAF`, `6E789E6AA1B965F4`, `06C45D188009454F`; seed 1234567 gives `6457827717110365317`, `3203168211198807973`, `9817491932198370423`. The seed 1234567 literals were written from memory and are NOT verified; use the vectors in `openspec/changes/mod-lfo-sample-hold/specs/mod-lfo/spec.md` instead.
 
 ### Long-run drift
 

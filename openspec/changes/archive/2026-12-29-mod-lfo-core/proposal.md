@@ -2,7 +2,9 @@
 
 > **Scope change (maintainer decision):** sample-and-hold (S&H) and the seed are deferred to the follow-up change `mod-lfo-sample-hold` (seed draft in `openspec/changes/mod-lfo-sample-hold/`). This change ships five shapes; `SampleAndHold = 5` is reserved and evaluates as Sine, and `setSeed` stores a seed with no effect. The S&H items below (In Scope shape list, Shapes table row, "S&H hash", seed text, S&H success criterion, decisions on S&H source and offset-cycle) are DEFERRED and kept only as history. The cut line of the Review Workload Forecast was taken in a different form: instead of a follow-up PR after commit 1, S&H moved to a follow-up change.
 >
-> **Size exception (accepted by the maintainer):** measured changed lines are 869 for commit 1 and 132 for commit 2 (~1000 total), over the 800-line budget. Why: `Lfo.h` is only ~140 lines, but the tests are data-heavy (exact-grid models, input matrices) and back a 43-mutant suite.
+> Leftovers superseded by the final scope: open questions 1, 2 and 5, the Capabilities S&H mention, the S&H approach/lifecycle text and the success criteria are left as written (the S&H parts are deferred to `mod-lfo-sample-hold`, not dropped, and the criteria are not ticked here); shipped criteria are tracked in `verify-report.md`.
+>
+> **Size exception (accepted by the maintainer):** measured changed lines: commit 95736d7 = 869 lines, the test commit 352b854 = 132 lines (+116/-16), the cleanup commit 1bc97e2 = 45 lines (+41/-4); branch total +1007/-1 (~1000), over the 800 budget. In these historical documents "commit 2" (tasks 2.x) refers to the deferred S&H commit, not to 352b854. Why: `Lfo.h` is only ~140 lines, but the tests are data-heavy (exact-grid models, input matrices) and back a 43-mutant suite.
 
 ## Intent
 

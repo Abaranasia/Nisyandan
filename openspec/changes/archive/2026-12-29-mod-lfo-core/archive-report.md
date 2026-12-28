@@ -7,7 +7,7 @@
 
 **Manual archive (single explanation)**: the archive agent was not given a structured status with `reviewGate.result: allow`, and no Engram topics `sdd/mod-lfo-core/review/{transaction,ledger,receipt,gate-context}` exist (a search for `sdd/mod-lfo-core/review` returned nothing). The orchestrator directed the archive. It is recorded as intentional-with-warnings, the same way as `svf-filter-ramp`. The review lineages below are the audit trail.
 
-**Residual risk**: no native receipt binds this archive state; no fresh sdd-verify after `1bc97e2`; the strict-IEEE (no fast-math) assumption is unguarded; the docs commit (task 4.1) is not in the commit list supplied and is not verified here.
+**Residual risk**: no native receipt binds this archive state; no fresh sdd-verify after `1bc97e2`; the strict-IEEE (no fast-math) assumption is unguarded; the docs commit (task 4.1) is `3aef923` (`docs(sdd): archive mod-lfo-core and add mod-lfo main spec`), made after this report was first written.
 
 ## Gate Status
 
@@ -15,12 +15,12 @@
 |---|---|
 | Task Completion | PASS for core tasks. Tasks 1.22 and 4.1 were unchecked in `tasks.md` and are ticked in the archived copy by orchestrator instruction (exceptional reconciliation, reason below). Tasks 2.1 to 2.14 are DEFERRED to `mod-lfo-sample-hold` (S&H and seed) and stay unchecked by design. |
 | Native Review Receipt | NOT SATISFIED (no receipt topics in Engram, no structured status). Intentional archive per orchestrator direction; see Manual archive. |
-| Verify verdict | PASS WITH WARNINGS (0 CRITICAL, 4 WARNING, 5 SUGGESTION) at 352b854. W1, W2, S1, S2, S3, S5 closed in `1bc97e2`; W3 closed by tick 1.22 and the docs commit; W4 goes to the PR description; S4 accepted. Post-verify addendum in `verify-report.md`. |
+| Verify verdict | PASS WITH WARNINGS (0 CRITICAL, 4 WARNING, 5 SUGGESTION) at 352b854. W1, W2, S1, S2, S3, S5 closed in `1bc97e2`; W3 closed by tick 1.22 and docs commit `3aef923`; W4 goes to the PR description; S4 accepted. Post-verify addendum in `verify-report.md`. |
 
 ### Exceptional reconciliation (task checkboxes)
 
 - 1.22 (measure the diff and commit): both code commits exist and the measured total is recorded below. The ~590-line checkpoint was exceeded and resolved by the maintainer's size exception, not by a chained PR. Ticked in the archived copy.
-- 4.1 (SDD docs commit): ticked in the archived copy by orchestrator instruction. The docs commit itself is not in the supplied commit list; see Risks.
+- 4.1 (SDD docs commit): ticked in the archived copy by orchestrator instruction. The docs commit exists as `3aef923`.
 - 2.1 to 2.14: DEFERRED, not implementation tasks of this change. They belong to `mod-lfo-sample-hold` and are marked DEFERRED in `tasks.md`.
 
 ## Engram Observation IDs
@@ -58,7 +58,7 @@ Measured from git by the orchestrator against the parent branch:
 | 95736d7 | feat(core): Lfo phase accumulator, five shapes, sanitising, lifecycle | +869/-0 |
 | 352b854 | test(core): tests for the feat commit | +116/-16 |
 | 1bc97e2 | test(core): cleanup tests (two cases, README, comment qualifiers, spec sentence) | +41/-4 |
-| docs (task 4.1) | SDD artifacts under `openspec/changes/mod-lfo-core/` | not measured here (PR description) |
+| 3aef923 | docs(sdd): archive mod-lfo-core and add mod-lfo main spec (task 4.1) | not measured here (docs only) |
 
 Code + tests + README, measured for the whole branch against the parent: **+1007/-1 in 4 files** (`Lfo.h` 141, `test_lfo.cpp` 861, `README.md` 4/-1, `tests/CMakeLists.txt` 1).
 
@@ -86,7 +86,7 @@ PASS WITH WARNINGS at 352b854 (0 CRITICAL, 4 WARNING, 5 SUGGESTION), then closed
   - 2 test gaps, both closed in `1bc97e2`: M78 (`SampleAndHold` returns 0) by case `LFO-2 Reserved SampleAndHold evaluates as Sine`; M93 (default requested rate 1.0 changed to 2.0) by case `LFO-2 Default rate is 1 Hz after prepare without setRateHz`.
 - Apply agent's own mutants: 43 + 9 + 2, all killed.
 - Counts after `1bc97e2`: core ctest 109 to 111 in Debug and Release; `[lfo]` 19 to 21 cases; 779 to 854 assertions.
-- Verify warnings and suggestions: W1 (README) closed; W2 (default rate) closed; W3 (tick 1.22, docs commit) closed; W4 (size exception) recorded in the PR description; S1 closed (test pins `SampleAndHold` as sine; to be replaced by `mod-lfo-sample-hold`); S2 closed (spec Reserved section); S3 closed (Lfo.h comment on early or late edges); S4 accepted (uint64 cycle wrap untestable without a cycle setter); S5 closed (Lfo.h comments qualified "once sample-and-hold lands").
+- Verify warnings and suggestions: W1 (README) closed; W2 (default rate) closed; W3 (tick 1.22, docs commit `3aef923`) closed; W4 (size exception) recorded in the PR description; S1 closed (test pins `SampleAndHold` as sine; to be replaced by `mod-lfo-sample-hold`); S2 closed (spec Reserved section); S3 closed (Lfo.h comment on early or late edges); S4 accepted (uint64 cycle wrap untestable without a cycle setter); S5 closed (Lfo.h comments qualified "once sample-and-hold lands").
 - No fresh sdd-verify after `1bc97e2` (carried follow-up).
 
 ## Specs Synced
@@ -101,7 +101,7 @@ No other main spec was changed.
 
 ## Accepted Follow-ups
 
-- Strict-IEEE and fp-contract guard chore (reject `/fp:fast` and `-ffast-math`; pin floating-point contraction, for example `-ffp-contract=off` or the MSVC equivalent). Not landed. The bit-exact tests depend on it. Land before or with the next slice; mention in the PR description.
+- Strict-IEEE and fp-contract guard chore (reject `/fp:fast` and `-ffast-math`; pin floating-point contraction, for example `-ffp-contract=off` or the MSVC equivalent). Not landed. The `Lfo` code itself only needs the no-fast-math half (all products feeding additions are exact, so FMA cannot change the bits); the contraction pin matters for the bit-exact tests of `SvfFilter`. The guard chore covers both. Land before or with the next slice; mention in the PR description.
 - Naive saw and square alias at control rate. Mitigated by the 50 Hz cap; documented in `Lfo.h`.
 - One-cell modulation latency: `SvfFilter::setTarget` lands at the end of its ramp, so values reach the filter one cell late. Owned by `mod-filter-drive`.
 - Sine is bit-exact only within one build (`std::sin` is not specified bit for bit).
@@ -128,12 +128,11 @@ Open decisions from the exploration, carried forward: ADSR gate source, time sem
 
 - Main spec created at `openspec/specs/mod-lfo/spec.md` BEFORE the move.
 - Verify addendum appended to `openspec/changes/mod-lfo-core/verify-report.md` (verdict unchanged).
-- Change folder copied to `openspec/changes/archive/2026-12-29-mod-lfo-core/` (proposal.md, design.md, tasks.md with 1.22 and 4.1 ticked, verify-report.md with addendum, archive-report.md, specs/mod-lfo/spec.md). Originals are to be removed by the orchestrator; the list is in the executor result.
+- Change folder copied to `openspec/changes/archive/2026-12-29-mod-lfo-core/` (proposal.md, design.md, tasks.md with 1.22 and 4.1 ticked, verify-report.md with addendum, archive-report.md, specs/mod-lfo/spec.md). The original folder `openspec/changes/mod-lfo-core/` was removed afterwards.
 
-## Risks and Unreconciled Items
+## Risks and Unreconciled Items (recorded outcomes)
 
-- The docs commit (task 4.1) is not in the supplied history (HEAD 1bc97e2). It is not verified here.
-- The S2 spec sentence and the README changes are said to be in `1bc97e2`, but the `openspec/` folder was untracked at 352b854. The archived spec and tasks files are working-tree content. Confirm the docs commit contains them.
+- The docs commit (task 4.1) exists as `3aef923` (`docs(sdd): archive mod-lfo-core and add mod-lfo main spec`). The old `openspec/changes/mod-lfo-core/` folder was removed.
+- The archive copies were compared byte for byte against the originals at archive time (the wording fixes in the follow-up docs commit then edited the archived proposal, design, tasks, spec and this report on purpose): proposal, design, archive-report and spec were identical; `tasks.md` differed only by the 1.22 and 4.1 ticks and their notes; `verify-report.md` differed only by line endings and one reworded table cell.
 - The Engram copies (#955 to #961) predate archive-time edits. The tasks copy (#958) is stale.
 - Test and line counts in the addendum and in this report are orchestrator measurements. The archive agent could not re-run tests or diff the repository (no shell).
-- Copies written to the archive folder were re-emitted from the originals, not byte-copied. The orchestrator should verify them byte for byte against the originals (except tasks.md and the archived archive-report) before deleting anything.

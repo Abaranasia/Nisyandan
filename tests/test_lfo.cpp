@@ -1,4 +1,4 @@
-// Tests for nisyandan::Lfo (spec: openspec/changes/mod-lfo-core/specs/mod-lfo/spec.md). Spec id -> cases:
+// Tests for nisyandan::Lfo (spec: openspec/specs/mod-lfo/spec.md). Spec id -> cases:
 //   LFO-1 API, value() const, copies   LFO-2 defaults, lifecycle   LFO-3 rate clamp, control-rate sanitising
 //   LFO-4 drift and grid D             LFO-5 return-then-advance, rate change   LFO-6 shapes
 //   LFO-7 square                       LFO-8 offset   LFO-9 setPhase   LFO-12 block splitting   LFO-13 robustness

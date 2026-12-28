@@ -1,6 +1,6 @@
 # Spec (DRAFT, carried over): mod-lfo sample-and-hold and seed
 
-Status: DRAFT seed for the future change `mod-lfo-sample-hold` (not yet proposed). Text below was removed verbatim from `openspec/changes/mod-lfo-core/specs/mod-lfo/spec.md` when the maintainer deferred S&H and the seed. It has not been re-verified against any code, and open questions are listed in `README.md`. In `mod-lfo-core`, `LfoShape::SampleAndHold` (5) evaluates as Sine and `setSeed` stores a value with no effect.
+Status: DRAFT seed for the future change `mod-lfo-sample-hold` (not yet proposed). Text below was split out of the `mod-lfo-core` change spec (now archived at `openspec/changes/archive/2026-12-29-mod-lfo-core/specs/mod-lfo/spec.md` and merged into `openspec/specs/mod-lfo/spec.md`) and lightly reworded when the maintainer deferred S&H and the seed. It has not been re-verified against any code, and open questions are listed in `README.md`. In `mod-lfo-core`, `LfoShape::SampleAndHold` (5) evaluates as Sine and `setSeed` stores a value with no effect.
 
 Context carried from the core spec (definitions these requirements rely on):
 
