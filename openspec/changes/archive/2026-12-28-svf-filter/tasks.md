@@ -4,8 +4,8 @@
 
 | Field | Value |
 |-------|-------|
-| Estimated changed lines | Delivered A+B+C ~706 lines (B ~57: code ~8, tests ~49; C ~645, rounded recorded figures, C's parts code 102 + tests 543 + CMake/README ~6 sum to 651, so only good to about 6 lines; tests overshot the ~330 forecast by +65%). Cleanup commit D: +334/-192 gross, net +142 (code 10, tests net +55, docs 77 = the verify report). Net counting basis, as recorded during apply and cleanup, not recomputed from git at archive time |
-| 800-line budget risk | Exceeded: with D the single PR totals about 848 net lines, about 6% over the 800 budget (A+B+C ~706 alone was ~88% of it); recorded as a budget exception. Also exceeds the generic 400 guideline |
+| Estimated changed lines | Delivered A+B+C ~706 lines (B ~57: code ~8, tests ~49; C ~645, rounded recorded figures, C's parts code 102 + tests 543 + CMake/README ~6 sum to 651, so only good to about 6 lines; tests overshot the ~330 forecast by +65%). Cleanup commit D: +334/-192 gross, net +142 (code 10, tests net +55, docs 77 = the verify report). Net counting basis, as recorded during apply and cleanup, not recomputed from git at archive time. **Superseded by the git-measured figures in archive-report.md (Size and budget exception).** |
+| 800-line budget risk | Exceeded: with D the single PR totals about 848 net lines, about 6% over the 800 budget (A+B+C ~706 alone was ~88% of it); recorded as a budget exception. Also exceeds the generic 400 guideline. **Superseded by the git-measured figures in archive-report.md (Size and budget exception).** |
 | Chained PRs recommended | No |
 | Suggested split | One PR, four commits: A docs (orchestrator), B F1 fix, C SvfFilter, D cleanup + verify report |
 | Delivery strategy | single-pr |
@@ -14,7 +14,7 @@
 Decision needed before apply: No
 Chained PRs recommended: No
 Chain strategy: none
-400-line budget risk: High (generic guideline exceeded; the project budget is 800, exceeded by about 6%, see above)
+400-line budget risk: High (generic guideline exceeded; the project budget is 800, exceeded by about 6%, see above; **Superseded by the git-measured figures in archive-report.md (Size and budget exception).**)
 
 Per commit (delivered): B ~57. C ~645 (the test file alone is 543 lines, driven by the value-pinning tests). D: +334/-192 gross, net +142 (code 10, tests net +55, docs 77). B and C each got a separate bounded review and are independently green.
 

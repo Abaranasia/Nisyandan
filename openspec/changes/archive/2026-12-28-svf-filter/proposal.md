@@ -55,7 +55,7 @@ Defaults settled by the spec:
 
 | Risk | Likelihood | Mitigation |
 |------|------------|------------|
-| Slice 1 exceeds the 800-line budget | Realised | Forecast ~483 (~609 with +35% test overshoot); delivered A+B+C ~706 (tests overshot +65%); with cleanup commit D the PR totals about 848 net, about 6% over 800. Recorded as a budget exception (see Review Workload Forecast) |
+| Slice 1 exceeds the 800-line budget | Realised | Forecast ~483 (~609 with +35% test overshoot); delivered A+B+C ~706 (tests overshot +65%); with cleanup commit D the PR totals about 848 net, about 6% over 800. Recorded as a budget exception (see Review Workload Forecast). **Superseded by the git-measured figures in archive-report.md (Size and budget exception).** |
 | The 1e6 guard hides instability | Med | Stability test asserts `|y| <= 1e3`, far below 1e6 |
 | 1e6 zeros is too short for exact silence at low cutoff and high Q | High if untuned | Spec fixes the flush setting by decay time (above) |
 | Bit-exactness differs by build | Low | Run Debug and Release; compare within one build |
@@ -93,9 +93,9 @@ Previous change: ~600 lines forecast, 818 actual (+36%); tests caused the oversh
 | CMake, README | ~5 | ~5 |
 | **Total** | **~483** | **~609** |
 
-**Delivered and budget statement (identical in proposal, design, tasks and verify-report).** Counting basis: net changed lines (added minus removed) per commit, as recorded during apply and cleanup; not recomputed from git at archive time (see `archive-report.md`). Delivered A+B+C ~706 lines (B ~57, C ~645, rounded recorded figures; C's recorded parts code 102 + tests 543 + CMake/README ~6 sum to 651, so the parts are only good to about 6 lines; tests overshot the ~330 forecast by +65% because of the value-pinning tests). Cleanup commit D after verify: +334/-192 gross, net +142 (code 10, tests net +55, docs 77 = the verify report). With D, the single PR totals about 848 net lines, so it EXCEEDS the 800-line budget by about 6%. This is recorded as a budget exception. It also exceeds the generic 400-line guideline.
+**Delivered and budget statement (identical in proposal, design, tasks and verify-report).** Counting basis: net changed lines (added minus removed) per commit, as recorded during apply and cleanup; not recomputed from git at archive time (see `archive-report.md`). Delivered A+B+C ~706 lines (B ~57, C ~645, rounded recorded figures; C's recorded parts code 102 + tests 543 + CMake/README ~6 sum to 651, so the parts are only good to about 6 lines; tests overshot the ~330 forecast by +65% because of the value-pinning tests). Cleanup commit D after verify: +334/-192 gross, net +142 (code 10, tests net +55, docs 77 = the verify report). With D, the single PR totals about 848 net lines, so it EXCEEDS the 800-line budget by about 6%. This is recorded as a budget exception. It also exceeds the generic 400-line guideline. **Superseded by the git-measured figures in archive-report.md (Size and budget exception).**
 
-- 800-line budget risk: Exceeded (~848 net, about 6% over); budget exception recorded
+- 800-line budget risk: Exceeded (~848 net, about 6% over); budget exception recorded. **Superseded by the git-measured figures in archive-report.md (Size and budget exception).**
 - 400-line budget risk: High (exceeded; the project budget is 800)
 - Chained PRs recommended: No for this change (single PR; SDD docs stay in a separate docs-only commit)
 - Decision needed before apply: No

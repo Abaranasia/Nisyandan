@@ -2,15 +2,19 @@
 
 **Date**: 2026-12-28
 **Mode**: hybrid (files + Engram project `repos`)
-**Branch**: feat/svf-filter (HEAD 4fee584; PR #3), stacked on `feat/svf-design`
-**Archive status**: ARCHIVED MANUALLY on the maintainer's explicit decision, by the same precedent as `svf-design` (`openspec/changes/archive/2026-12-28-svf-design/archive-report.md`). No native receipt binds the final archive state.
+**Branch**: feat/svf-filter (archived at 3a6341a, later doc-only follow-ups may sit on top; PR #3), stacked on `feat/svf-design`
+**Archive status**: ARCHIVED (manual archive, see below). Committed as 3a6341a.
+
+**Manual archive (single explanation)**: native SDD receipt binding (`bind-sdd`) is unavailable for this change, as it was for `svf-design` (`openspec/changes/archive/2026-12-28-svf-design/archive-report.md`), so the archive is manual, on the maintainer's explicit decision. It was done as a git-staged, rename-aware move: the old folder `openspec/changes/svf-filter/` was removed, its files moved to this archive folder and then edited (doc consistency fixes, spec sync). It was committed as 3a6341a after a 4-lens bounded review (lineage `review-ef70b15c3aa0ea7e` approved, pre-commit gate allow). The bounded review is the audit trail; no native SDD receipt binds the archive state.
+
+**Residual risk**: native SDD receipt unavailable; commit D not re-verified by a fresh sdd-verify; the strict-IEEE (no fast-math) assumption of the NaN/Inf tests is unguarded; the strict-ceiling test follows `kStateCeiling` instead of pinning 1e6.
 
 ## Gate Status
 
 | Gate | Result |
 |---|---|
 | Task Completion | PASS. All tasks checked in `tasks.md` (B.1-B.4, C.1-C.11, V.1-V.2, D.1). |
-| Native Review Receipt | NOT SATISFIED. Native `bind-sdd`/receipt binding is unavailable for this change, as it was for `svf-design`: the post-apply gate cannot be bound after the commits were made. Per the maintainer's instruction this is a manual archive; this agent did not run or re-run any native review command. B and C each had a separate bounded review during apply (see tasks.md). |
+| Native Review Receipt | NOT SATISFIED for native SDD binding (see Manual archive above). B and C each had a separate bounded review during apply (see tasks.md); the archive commit had its own 4-lens review (approved). |
 | Verify verdict | PASS WITH WARNINGS (0 CRITICAL, 6 WARNING, 4 SUGGESTION). All warnings resolved or accepted in `verify-report.md` (Resolution). |
 
 ## Engram Observation IDs
@@ -48,6 +52,7 @@ Note: the Engram copies of proposal, design, tasks and verify-report predate the
 | e6dbc35 (B) | F1: `kSvfMaxSampleRate`, `effectiveSampleRate` bound, tests |
 | 4767916 (C) | `SvfFilter.h`, `tests/test_svf_filter.cpp`, CMake, README |
 | 4fee584 (D) | Cleanup after verify (batch 3) and `verify-report.md` |
+| 3a6341a (archive) | Archive: spec sync, folder move to `archive/2026-12-28-svf-filter/`, doc fixes, this report |
 
 ### Size and budget exception
 
@@ -58,18 +63,18 @@ Note: the Engram copies of proposal, design, tasks and verify-report predate the
 | A `59d1f74` | SDD docs | 534 | 0 |
 | B `e6dbc35` | F1 fix + tests (+ task ticks) | 56 | 9 |
 | C `4767916` | SvfFilter, tests, README, doc reconciliation | 688 | 34 |
-| D `4fee584` | cleanup, 3 new tests, verify report | 334 | 192 |
+| D `4fee584` | cleanup, tests for 3 verify survivors (2 new cases + 1 extended), verify report | 334 | 192 |
 
-Whole PR against its base (`feat/svf-design`): 1384 added / 7 removed in 14 files. Code + tests + README alone: 760 added / 7 removed (net 753). The rest is SDD documentation. Per-commit bounded-review sizes were 534 (A), 65 (B), 722 (C) and 526 (D) changed lines.
+Per-commit rows are gross git numbers and do not sum to the whole-PR line (1612/235 summed vs 1384/7), because later commits rewrite or move lines that earlier commits added (docs were edited in C, D and the archive). The whole-PR numbers are `git diff` against the base. Whole PR against its base (`feat/svf-design`), measured at tip `4fee584` (before the archive commit and its follow-ups, which only touch documentation): 1384 added / 7 removed in 14 files. Code + tests + README alone: 760 added / 7 removed (net 753). The rest is SDD documentation. Per-commit bounded-review sizes were 534 (A), 65 (B), 722 (C) and 526 (D) changed lines.
 
-Measured against the 800-line budget, the code + tests + README slice is within it (net 753); the whole PR including its documentation is not (1384). This is recorded as a budget exception.
+Measured against the 800-line budget, the code + tests + README slice is within it (net 753); the whole PR including its documentation is not (1384). The budget verdict therefore uses two bases: code + tests + README net 753 (within 800) versus whole-PR gross 1384 including SDD docs (not within). The exception is recorded once, here: the PR as a whole exceeds the 800-line budget only because of SDD documentation; the code slice stays within it.
 
 The figures in `proposal.md`, `design.md` and `tasks.md` (A+B+C ~706, D net +142, PR ~848, B ~57, C ~645) are the estimates recorded during apply and cleanup, not git measurements. They were counted on different bases and are superseded by the table above wherever they differ.
 
 ## Tests and Mutation Evidence
 
 - Verify run (at 4767916): Debug and Release clean builds, ctest 67/67, 66 Catch2 cases, 117025 assertions, 55 tagged `[svf]`, no compiler warnings (/W4 /WX).
-- Mutation spot-check, 17 mutants: 14 killed immediately (flush floor removed / 1e-25 / 1e-15, ceiling removed / 1e9 / 1e3, input `isfinite` removed, invalid check removed, `k>=0`, `g>=0`, F1 1e9->1e12, F1 `<` vs `<=`, output clamp removed). Three survivors (S1 non-finite `m2` in `isValid`, S2 NaN branch of `toOutput`, S3 ceiling `<=` vs `<`) were closed in commit D by new tests, each failing against its mutant. Commit D itself was not re-verified by a fresh sdd-verify run in this archive (the verify report is at 4767916; the D tests were reported as passing by the cleanup batch).
+- Mutation spot-check, 17 mutants: 14 of 17 killed immediately (the verify report names 13; the 14th is not individually named there): (flush floor removed / 1e-25 / 1e-15, ceiling removed / 1e9 / 1e3, input `isfinite` removed, invalid check removed, `k>=0`, `g>=0`, F1 1e9->1e12, F1 `<` vs `<=`, output clamp removed). Three survivors (S1 non-finite `m2` in `isValid`, S2 NaN branch of `toOutput`, S3 ceiling `<=` vs `<`) were closed in commit D by new tests, each failing against its mutant. Post-D evidence: the commit D cleanup batch reported core ctest 69/69 in Debug and Release (the cleanup batch reported 69/69; the count was 67 before D, so D added 2 test cases, and the third survivor was covered by extending the existing Invalid coefficients test), and each of the three D tests failed against its mutant. This was reported by the apply batch and reviewed (lineage `review-20e3d573c5a2a36b` approved), not re-run by a fresh sdd-verify (the verify report is at 4767916).
 - TDD: B and C are squashed commits, so RED/GREEN order cannot be shown from git (W3, accepted); it rests on the apply notes.
 
 ## Accepted Warnings and Follow-ups
@@ -89,9 +94,8 @@ The figures in `proposal.md`, `design.md` and `tasks.md` (A+B+C ~706, D net +142
 - **Strict-IEEE note**: bit-exact and NaN/Inf behaviour assume IEEE semantics (never `/fp:fast` or `-ffast-math`); bit-exact means `memcmp`-equal within one build; never feed `-0.0f` to pass-through tests. Follow-up 1 above (CI/CMake guard) should land before or with slice 2.
 - Slice 2 forecast: ~280 lines (~355 with overshoot); stacked on this branch; mind the 800-line budget (this change exceeded it).
 
-## Archive actions and manual-archive note
+## Archive actions
 
 - Delta specs synced to `openspec/specs/svf-design/spec.md` (updated) and `openspec/specs/svf-filter/spec.md` (created) BEFORE the move.
-- The change artifacts were written into `openspec/changes/archive/2026-12-28-svf-filter/` with the doc consistency fixes applied (proposal, design, tasks, verify-report; specs copied verbatim as the audit-trail deltas; no `openspec/changes/svf-filter/` path references needed fixing). The executor had no shell, so this was done as write-new-copies rather than a `git mv`; the old folder `openspec/changes/svf-filter/` must be removed by the maintainer (see the final handoff), otherwise the active changes directory still lists this change.
-- Nothing was staged, committed or pushed.
-- This archive is manual: no native receipt covers the final archive state (spec sync, folder move, this report). Audit trail: the bounded reviews of commits B and C recorded during apply, and the verify report.
+- The change folder was moved (git-staged, rename-aware) to `openspec/changes/archive/2026-12-28-svf-filter/` and edited there; `openspec/changes/svf-filter/` no longer exists. Specs under `specs/` in the archive are the audit-trail deltas.
+- Committed as 3a6341a; see Manual archive above for the review and receipt status.

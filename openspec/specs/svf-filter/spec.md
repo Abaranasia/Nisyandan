@@ -1,6 +1,6 @@
 # Spec: svf-filter
 
-Capability: `svf-filter`. Namespace `nisyandan`, header-only `Source/core/include/nisyandan/SvfFilter.h`. Keywords MUST, MUST NOT, SHOULD, MAY are used as in RFC 2119. Identifiers are suggestions; the design phase MAY rename them.
+Capability: `svf-filter`. Namespace `nisyandan`, header-only `Source/core/include/nisyandan/SvfFilter.h`. Keywords MUST, MUST NOT, SHOULD, MAY are used as in RFC 2119. Requirement ids are `SF-n` (not `REQ-n`) because this capability has its own namespace, separate from `svf-design`.
 
 ## Purpose
 
