@@ -122,11 +122,12 @@ Float output rounding is about 4e-7 for `|y| <= 6`, well inside 1e-5. Track the 
 | Protection | Gap | Stronger assertion |
 |---|---|---|
 | 1e-20 flush (SF-6) | Unguarded output underflows to `0.0f` near index 800, so "zero from 1000" proves nothing; only the no-subnormal clause does | Zero from index 700 (guarded: at most ~655) |
-| 1e6 ceiling (SF-6) | Without it the tail still ends near 1050, before 2048 | Alternating burst, `0.0f` from index 900 of the zeros (guarded: at most ~780) |
-| Output clamp (SF-5) | The six modes at `g = 1`, `k = 0.02` never exceed `FLT_MAX` | `SvfCoeffs{1, 2, 4, 0, 0}` with `FLT_MAX` in gives exactly `FLT_MAX` |
+| 1e6 ceiling (SF-6) | Without it the tail still ends near 1050, before 2048; the burst only proves a ceiling exists, not its value | Alternating burst, `0.0f` from index 900 of the zeros (guarded: at most ~780). To pin the value: at `g = 1`, `k = 0.02` an impulse x leaves both states at about 0.99 x, so x = 1.5e6 and 1e8 (state in (1e6, 1e9), cleared) versus 5e5 and 1e6 (state below 1e6, kept); the test proves the side with an unguarded double model first |
+| 1e-20 floor (SF-6) | The same impulse with x = 1e-19 (kept) and 1e-21 (flushed) | Pins the value in both directions, checked by the same unguarded model |
+| Output clamp (SF-5) | Wrongly assumed that the six modes at `g = 1`, `k = 0.02` never exceed `FLT_MAX`: without the clamp 8 of 12 mode/input combinations overflow | `SvfCoeffs{1, 2, 4, 0, 0}` with `FLT_MAX` in gives exactly `FLT_MAX`; the huge-input scenario is itself observable |
 | F1 bound (REQ-7) | Finiteness already holds for most rates above 1e9; only `DBL_MAX` with `fc = +inf` fails | RED must come from equality with the 48 kHz result at `fc` = 30000 |
 
-Flush settings: 1 kHz, 48 kHz, `res` 0 decays 0.131 nepers per sample; 1e-20 needs 46 plus about 2 for the double pole, so about 370 samples, plus at most 285 of stall.
+Flush settings: 1 kHz, 48 kHz, `res` 0 decays 0.131 nepers per sample; 1e-20 needs 46 plus about 2 for the double pole, so about 370 samples, plus at most 285 of stall (at most about 655 in total; the tests assert zero from index 700).
 
 ## Threat Matrix
 
@@ -145,7 +146,7 @@ No migration required. Nothing calls the filter yet.
 | CMake, README | ~5 | ~5 |
 | **Total** | **~483** | **~609** |
 
-Fits the 800-line budget even with the overshoot; exceeds the generic 400-line guideline. SDD documents go in a separate docs-only commit.
+Fits the 800-line budget even with the overshoot; exceeds the generic 400-line guideline. Actual: see the apply report (the filter test file grew past the forecast because of the value-pinning tests). SDD documents go in a separate docs-only commit.
 
 ## Open Questions
 

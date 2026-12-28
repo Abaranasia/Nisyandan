@@ -48,14 +48,14 @@ Defaults settled by the spec:
 | `Source/core/include/nisyandan/SvfFilter.h` | New | Processor |
 | `Source/core/include/nisyandan/SvfDesign.h`, `Source/core/src/SvfDesign.cpp` | Modified | F1 bound |
 | `tests/test_svf_filter.cpp` | New | Filter tests |
-| `tests/test_svf_design.cpp`, `tests/CMakeLists.txt` | Modified | F1 tests, registration |
+| `tests/test_svf_design.cpp`, `tests/test_svf_response.cpp`, `tests/CMakeLists.txt` | Modified | F1 tests, registration |
 | `README.md` | Modified | Status line, if needed |
 
 ## Risks
 
 | Risk | Likelihood | Mitigation |
 |------|------------|------------|
-| Slice 1 still exceeds budget | Med | ~430 lines forecast, ~540 with +35% test overshoot; 800 budget holds |
+| Slice 1 still exceeds budget | Med | ~483 lines forecast, ~609 with +35% test overshoot; 800 budget holds |
 | The 1e6 guard hides instability | Med | Stability test asserts `|y| <= 1e3`, far below 1e6 |
 | 1e6 zeros is too short for exact silence at low cutoff and high Q | High if untuned | Spec fixes the flush setting by decay time (above) |
 | Bit-exactness differs by build | Low | Run Debug and Release; compare within one build |
@@ -86,13 +86,13 @@ Previous change: ~600 lines forecast, 818 actual (+36%); tests caused the oversh
 
 | Part | Expected | With +35% on tests |
 |---|---|---|
-| Code (`SvfFilter.h` ~100, F1 ~10) | ~110 | ~110 |
-| Tests (filter ~290, F1 ~25) | ~315 | ~425 |
+| Code (`SvfFilter.h` ~110, F1 ~8) | ~118 | ~118 |
+| Tests (filter ~330, F1 ~30) | ~360 | ~486 |
 | CMake, README | ~5 | ~5 |
-| **Total** | **~430** | **~540** |
+| **Total** | **~483** | **~609** |
 
 - 800-line budget risk: Low
-- 400-line budget risk: Medium (above 400 in the expected case)
+- 400-line budget risk: High (above 400 in the expected case; the project budget is 800)
 - Chained PRs recommended: No for this change (single PR; SDD docs stay in a separate docs-only commit)
 - Decision needed before apply: No
 

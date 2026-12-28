@@ -4,7 +4,8 @@ Valid sample rate becomes: finite and in `[1, 1e9]` Hz. Anything else (NaN, +/-i
 
 Non-requirement edits, applied at archive:
 - Conventions: replace "finite and `>= 1.0` Hz" with "finite and in `[1.0, 1e9]` Hz"; add to the history note "(2026-12: rates above 1e9 are now invalid so `tan` input and `0.49*fs` never overflow)".
-- Known limitations: this section is REMOVED (F1 is closed). Also update the Out of scope line "Per-sample processing ... (`svf-filter`)" only when slice 2 archives.
+- Known limitations: this section is REMOVED (F1 is closed). The Out of scope line "Per-sample processing ... (`svf-filter`)" is handled in the next note.
+- Out of scope (main spec): the line about per-sample processing (`svf-filter`) also changes at archive: `svf-filter` is now implemented (constant coefficients); only ramping remains, as the follow-up change `svf-filter-ramp`.
 - REQ-8 text is unchanged; it uses `fs_eff` from Conventions. Its "Invalid arguments" scenario lists values below 1 and remains true; the new `> 1e9` behaviour of `svfResponse` is covered by the scenario added in REQ-3.
 
 ## MODIFIED Requirements

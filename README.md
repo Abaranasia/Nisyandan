@@ -9,7 +9,8 @@ Bootstrap only. The plugin is a stereo pass-through with an empty parameter tree
 editor showing only the title. No audio filter and no modulation yet.
 
 Core: the state-variable filter design maths and analytic frequency response (`SvfDesign.h`: parameter mappings,
-coefficients, mode mixes, response/magnitude/dB/phase) are in and tested; the per-sample filter engine is pending.
+coefficients, mode mixes, response/magnitude/dB/phase) and the per-sample processor `SvfFilter.h` (constant
+coefficients, up to two channels) are in and tested; coefficient ramping is pending (`svf-filter-ramp`).
 
 ## Build and test
 
@@ -45,7 +46,7 @@ in Visual Studio solutions.
 
 | Path | Contents |
 |---|---|
-| `Source/core` | `nisyandan_core`: JUCE-free, real-time-safe C++17 static library (namespace `nisyandan`): `ParamSmoother`, `Identity`, `SvfDesign` |
+| `Source/core` | `nisyandan_core`: JUCE-free, real-time-safe C++17 static library (namespace `nisyandan`): `ParamSmoother`, `Identity`, `SvfDesign`, `SvfFilter` |
 | `Source/plugin` | `NisyandanPlugin` (VST3 + Standalone): processor, editor, parameter layout. The only code that may use JUCE |
 | `tests` | Catch2 v3 tests for the core, plus a guard that the core links no JUCE |
 | `tests/plugin` | Opt-in Catch2 tests of the real processor, state, identity and editor (needs `NISYANDAN_BUILD_PLUGIN=ON`) |

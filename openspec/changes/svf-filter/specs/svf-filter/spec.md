@@ -30,7 +30,7 @@ Out of scope (slice 2, follow-up change `svf-filter-ramp`): `setTarget`, per-sam
 
 ### Requirement: SF-2 Lifecycle and coefficient snap
 
-A default-constructed or `prepare()`d filter MUST have zero state and `SvfCoeffs{}` (H = 1). `reset()` MUST zero the state and keep the coefficients. `prepare()` MUST zero the state and restore `SvfCoeffs{}`. `setCoeffs` MUST take effect at the next processed sample, snap (no interpolation) and keep the state. `numSamples <= 0`, `numChannels <= 0` or a null `channels` pointer MUST be a no-op; a null channel pointer MUST skip that channel only, leaving its state untouched.
+A default-constructed or `prepare()`d filter MUST have zero state and `SvfCoeffs{}` (H = 1). Bit-exact pass-through excludes a `-0.0f` input sample: `m0*v0 + 0*v1 + 0*v2` may turn it into `+0.0f` (tests MUST NOT feed `-0.0f`). `reset()` MUST zero the state and keep the coefficients. `prepare()` MUST zero the state and restore `SvfCoeffs{}`. `setCoeffs` MUST take effect at the next processed sample, snap (no interpolation) and keep the state. `numSamples <= 0`, `numChannels <= 0` or a null `channels` pointer MUST be a no-op; a null channel pointer MUST skip that channel only, leaving its state untouched.
 
 #### Scenario: Defaults pass through
 - Given a fresh filter
@@ -91,21 +91,26 @@ A non-finite input sample (NaN, +/-inf) MUST be processed as `0.0f`. The output 
 #### Scenario: Huge finite input
 - Given constant `+FLT_MAX`, alternating `+/-FLT_MAX`, for 4096 samples, all six modes, coefficients `g` = 1, `k` = 0.02
 - When processed
-- Then every output is finite
+- Then every output is finite (without the clamp, 8 of these 12 mode/input combinations overflow to infinity, so the clamp is observable here; `SvfCoeffs{1, 2, 4, 0, 0}` with `FLT_MAX` in gives exactly `FLT_MAX`)
 
 ### Requirement: SF-6 State guard and denormal flush
 
 After each sample, each state value `x` MUST be kept only if `1e-20 < |x| < 1e6`; otherwise (including NaN) it MUST become 0. The guard applies to state, not to output.
 
 #### Scenario: Provable flush
-- Given LowPass, `fs` = 48000, `fc` = 1000, `res` = 0 (`k` = 2, double pole `(1-g)/(1+g)` = 0.877, so state is below 1e-20 within 500 samples)
+- Given LowPass, `fs` = 48000, `fc` = 1000, `res` = 0 (`k` = 2, double pole `(1-g)/(1+g)` = 0.877: the state decays below 1e-20 in about 370 samples, plus up to about 285 samples of low-cutoff stall, so at most about 655)
 - When a unit impulse is followed by 4096 zeros
-- Then output from index 1000 onward equals `0.0f` exactly and no output is subnormal at any index
+- Then output from index 700 onward equals `0.0f` exactly (margin of about 45 samples over the bound; the unguarded output only underflows near index 800, so this also detects a missing guard) and no output is subnormal at any index
+
+#### Scenario: Ceiling and floor values
+- Given a state of about 0.99 x after a single impulse x (`g` = 1, `k` = 0.02, LowPass), proven in the test by an unguarded double model
+- When x puts the state between 1e6 and 1e9 (for example 1.5e6 and 1e8), just below 1e6 (5e5 and 1e6, never reaching 1e6 during the run), above 1e-20 (1e-19) or below 1e-20 (1e-21)
+- Then the state is cleared in the first case, kept in the second and third, and flushed in the last; the guard acts on state only, so the output of the overloaded sample itself is not zero
 
 #### Scenario: Recovery after overload
 - Given the same setting and a `+/-FLT_MAX` burst of 64 samples, then 4096 zeros
 - When processed
-- Then all outputs are finite and those from index 2048 of the zeros onward equal `0.0f`
+- Then all outputs are finite and those from index 2048 of the zeros onward equal `0.0f`; for an alternating `+/-FLT_MAX` burst the outputs from index 900 of the zeros onward equal `0.0f` (the unguarded tail ends near 1050, so this proves the ceiling exists)
 
 ### Requirement: SF-7 Channels
 
@@ -141,7 +146,7 @@ With `res` = 1 and `fc` in {5, `0.49*fs`}, `fs` in {44100, 48000, 96000}, all mo
 
 ### Requirement: SF-10 Invalid coefficients
 
-If `g <= 0`, `k <= 0`, or any of `g,k,m0,m1,m2` is non-finite, `setCoeffs` MUST behave as `setCoeffs(SvfCoeffs{})`.
+If `g <= 0`, `k <= 0`, or any of `g,k,m0,m1,m2` is non-finite, `setCoeffs` MUST behave as `setCoeffs(SvfCoeffs{})`. As in SF-2, bit-exact pass-through excludes `-0.0f` input (`+0.0f` may result).
 
 #### Scenario: Flat response
 - Given `g` = NaN, 0, -1, inf; `k` = NaN, 0, -1, inf; `m1` = NaN
