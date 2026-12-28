@@ -55,7 +55,7 @@ Defaults settled by the spec:
 
 | Risk | Likelihood | Mitigation |
 |------|------------|------------|
-| Slice 1 still exceeds budget | Med | ~483 lines forecast, ~609 with +35% test overshoot; 800 budget holds |
+| Slice 1 still exceeds budget | Med | Forecast ~483 (~609 with +35% test overshoot); delivered A+B+C ~706 (tests overshot +65%); 800 budget held |
 | The 1e6 guard hides instability | Med | Stability test asserts `|y| <= 1e3`, far below 1e6 |
 | 1e6 zeros is too short for exact silence at low cutoff and high Q | High if untuned | Spec fixes the flush setting by decay time (above) |
 | Bit-exactness differs by build | Low | Run Debug and Release; compare within one build |
@@ -90,6 +90,8 @@ Previous change: ~600 lines forecast, 818 actual (+36%); tests caused the oversh
 | Tests (filter ~330, F1 ~30) | ~360 | ~486 |
 | CMake, README | ~5 | ~5 |
 | **Total** | **~483** | **~609** |
+
+Delivered: B ~57, C ~645 (code 102, tests 543, CMake/README ~6), cumulative A+B+C ~706 of 800 (+46% over the 483 forecast; the value-pinning tests drove it). Cleanup commit D after verify: +334/-192 lines (net +142: code 10, tests 415 changed with net +55, docs ~101 incl. the 77-line verify-report).
 
 - 800-line budget risk: Low
 - 400-line budget risk: High (above 400 in the expected case; the project budget is 800)

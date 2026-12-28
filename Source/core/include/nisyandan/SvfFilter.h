@@ -16,6 +16,9 @@ namespace nisyandan {
 class SvfFilter {
 public:
     static constexpr int kMaxChannels = 2;
+    // State guard bounds: a state value is kept only if kStateFloor < |x| < kStateCeiling.
+    static constexpr double kStateFloor = 1.0e-20;
+    static constexpr double kStateCeiling = 1.0e6;
 
     // Zero state, coefficients back to SvfCoeffs{} (H = 1).
     void prepare() noexcept
@@ -73,12 +76,13 @@ private:
         return std::isfinite(c.g) && std::isfinite(c.k) && std::isfinite(c.m0) && std::isfinite(c.m1) &&
                std::isfinite(c.m2) && c.g > 0.0 && c.k > 0.0;
     }
-    // Keep a state value only if 1e-20 < |x| < 1e6 (NaN fails both tests), else 0: flushes denormals and
-    // clears overload. Applied to state only, after the output has been computed from the unguarded values.
+    // Keep a state value only if kStateFloor < |x| < kStateCeiling (NaN fails both tests), else 0: flushes
+    // denormals and clears overload. Applied to state only, after the output has been computed from the
+    // unguarded values.
     static double guardState(double x) noexcept
     {
         const double a = std::fabs(x);
-        return (a > 1.0e-20 && a < 1.0e6) ? x : 0.0;
+        return (a > kStateFloor && a < kStateCeiling) ? x : 0.0;
     }
     // NaN -> 0, clamp to +/-FLT_MAX first: casting an out-of-range double to float is undefined behaviour.
     static float toOutput(double y) noexcept

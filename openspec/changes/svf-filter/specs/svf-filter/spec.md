@@ -91,7 +91,7 @@ A non-finite input sample (NaN, +/-inf) MUST be processed as `0.0f`. The output 
 #### Scenario: Huge finite input
 - Given constant `+FLT_MAX`, alternating `+/-FLT_MAX`, for 4096 samples, all six modes, coefficients `g` = 1, `k` = 0.02
 - When processed
-- Then every output is finite (without the clamp, 8 of these 12 mode/input combinations overflow to infinity, so the clamp is observable here; `SvfCoeffs{1, 2, 4, 0, 0}` with `FLT_MAX` in gives exactly `FLT_MAX`)
+- Then every output is finite (the state guard keeps the output at `|x| * gain <= |x|` for these coefficients, so the output clamp is NOT observable here; it is exercised only by `SvfCoeffs{1, 2, 4, 0, 0}` with `FLT_MAX` in, which gives exactly `FLT_MAX`, and by the inf - inf NaN case: finite hand-built mix `m0 = 1e300`, `m1 = -1e300` with a `FLT_MAX` impulse gives exactly `0.0f`)
 
 ### Requirement: SF-6 State guard and denormal flush
 

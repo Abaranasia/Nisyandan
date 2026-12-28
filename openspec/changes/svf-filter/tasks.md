@@ -4,19 +4,19 @@
 
 | Field | Value |
 |-------|-------|
-| Estimated changed lines | B: code ~8, tests ~30. C: code ~110, tests ~330, CMake/README ~5. Total ~483 (~609 with 35% test overshoot); commit C ~560 at overshoot |
-| 800-line budget risk | Low to Medium (~76% of budget at the overshoot case; exceeds the generic 400 guideline) |
+| Estimated changed lines | Delivered: B ~57 (code ~8, tests ~49). C ~645 (code 102, tests 543, CMake/README ~6; the forecast was tests ~330, so +65%). A+B+C cumulative ~706 of the 800 budget. Cleanup commit D (verify findings): +334/-192 lines (net +142: code 10, tests 415 changed with net +55, docs ~101 incl. the 77-line verify-report) |
+| 800-line budget risk | Low to Medium (A+B+C ~88% of budget; with D the PR totals net ~848, slightly over 800, because the cleanup rewrites already-counted test lines and adds the verify report; exceeds the generic 400 guideline) |
 | Chained PRs recommended | No |
 | Suggested split | One PR, three commits: A docs (orchestrator), B F1 fix, C SvfFilter |
 | Delivery strategy | single-pr |
 | Chain strategy | none |
 
-Decision needed before apply: No (holds only while the forecast stays under 800; re-forecast if commit C tests pass ~450 lines)
+Decision needed before apply: No
 Chained PRs recommended: No
 Chain strategy: none
 400-line budget risk: High (generic guideline exceeded; the project budget is 800, risk Low to Medium)
 
-Per commit: B code ~8 + tests ~30 (~38). C code ~110 + tests ~330 (~440, ~560 at overshoot) + CMake/README ~5. B and C each get a separate bounded review and must be independently green.
+Per commit (delivered): B ~57. C ~645 (the test file alone is 543 lines, driven by the value-pinning tests). D: +334/-192 lines (net +142: code 10, tests 415 changed with net +55, docs ~101 incl. the 77-line verify-report). B and C each got a separate bounded review and are independently green.
 
 ### Suggested Work Units
 
@@ -26,6 +26,8 @@ Per commit: B code ~8 + tests ~30 (~38). C code ~110 + tests ~330 (~440, ~560 at
 | 2 | `SvfFilter` + tests | C | same `"[svf]"` tag (all new tests carry it) | N/A, nothing calls the filter | `SvfFilter.h`, `test_svf_filter.cpp`, CMake line, README |
 
 Verify (core): `cmake -S . -B build && cmake --build build --config Debug && ctest --test-dir build -C Debug --output-on-failure`
+
+Verify result: PASS WITH WARNINGS (0 CRITICAL, 6 WARNING, 4 SUGGESTION), see `verify-report.md`; resolved by cleanup commit D (batch 3, see its Resolution section).
 
 ## Commit B: F1 fix
 
@@ -51,7 +53,8 @@ Verify (core): `cmake -S . -B build && cmake --build build --config Debug && cte
 ## Final verification
 
 - [x] V.1 Full core suite in Debug and Release, no warnings.
-- [x] V.2 Plugin build once: `cmake -S . -B build-plugin -DNISYANDAN_BUILD_PLUGIN=ON -DNISYANDAN_JUCE_DIR=pinned JUCE 9.0.7 (default download; reused build-plugin)`, build and ctest (Debug).
+- [x] V.2 Plugin build once (pinned JUCE download, the default; `NISYANDAN_JUCE_DIR` stays empty): `cmake -S . -B build-plugin -DNISYANDAN_BUILD_PLUGIN=ON && cmake --build build-plugin --config Debug && ctest --test-dir build-plugin -C Debug --output-on-failure`.
+- [x] D.1 Cleanup after verify (batch 3): test comments reorganised by requirement SF-1..SF-10 with SF tags, named constants and a shared denominator helper, `SvfFilter::kStateFloor`/`kStateCeiling`, new tests for the three mutation survivors (non-finite m0/m1/m2, inf - inf NaN output, exact-1e6 ceiling), docs corrected (the clamp is not observable in the huge-input scenario), forecasts refreshed.
 
 ## Notes
 
