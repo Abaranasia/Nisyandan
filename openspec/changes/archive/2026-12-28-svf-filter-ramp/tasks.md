@@ -1,6 +1,6 @@
 # Tasks: svf-filter-ramp
 
-Spec: `specs/svf-filter/spec.md` (SF-1, SF-2, SF-8, SF-10 modified; SF-11..SF-14 added). Design: `design.md`. Strict TDD on. Delivery: one PR, three code commits plus one SDD-docs commit. Review budget 800 lines (code + tests + README).
+Spec: `specs/svf-filter/spec.md` (SF-1, SF-2, SF-8, SF-10 modified; SF-11..SF-14 added). Design: `design.md`. Strict TDD on. Delivery: one PR, four code commits (refactor, feature, tests, test-gap cleanup) plus one SDD-docs commit. Review budget 800 lines (code + tests + README).
 
 Conventions
 - Test case style: `TEST_CASE("<sentence>", "[svf][SF-n]")` in `tests/test_svf_filter.cpp`, reusing `noise`, `bitEqual`, `allFinite`, `worstError`, `gridCoeffs`, `runMono`, `processStereo`. Existing cases are NOT modified.
@@ -107,11 +107,11 @@ Goal: stability and zipper tests. Code is unchanged here (tests only), so RED mu
   - Covers: SF-14 "Cutoff, resonance and mode changes".
   - RED: run it against the stub during commit 2 work (ratio is 1, fails `<= 0.5`); record the result. In the committed history it lands green with the real implementation; document the recorded RED in apply notes. Mutant: replace ramp with snap in `setTarget` (stub) -> fails.
 - [x] 3.4 Run V (Debug and Release). Commit as `test(core): ramp stability and zipper reduction` (delivered as 86bd21a).
-- [x] 3.5 Batch 4 (test-only, uncommitted): close verify W-1..W-4 and S-1, S-2 with five new cases plus an extended oracle case and a `perSampleRamp` helper; survivors M04, M07, M09a/b/e, M11a/b, M35, M38 now killed. S-3, S-4 skipped (optional).
+- [x] 3.5 Batch 4 (test-only, committed as `3ea9064`): close verify W-1..W-4 and S-1, S-2 with five new cases plus an extended oracle case and a `perSampleRamp` helper; survivors M04, M07, M09a/b/e, M11a/b, M35, M38 now killed. S-3, S-4 skipped (optional).
 
 ---
 
-## Commit 4 (separate): `docs(sdd): svf-filter-ramp artifacts`
+## Commit 4 (separate): `docs: archive svf-filter-ramp and promote main specs`
 
 - [x] 4.1 Commit the SDD artifacts (proposal, spec, design, tasks, verify and archive reports) together with the archive move and the promoted main specs, as `docs: archive svf-filter-ramp`. Not counted against the 800-line review budget.
 

@@ -236,6 +236,8 @@ For all grid `fs`, all modes, `res` = 1 and `fc` alternating between 5 and `0.49
 - When processed
 - Then every output is finite and `|y| <= 1e3`
 
+Limits of this requirement: the bound is checked on the 65536-sample test grid; the design's stability argument grows with the number of samples (about sqrt(1591 * n) at `res` = 1), so it does not promise a uniform bound under endless adversarial modulation, and the 1e6 state guard stays a backstop. A wide ramp near `0.49 * fs` is also steep in pitch and close to a snap; the caller must smooth cutoff in octaves (see Out of scope).
+
 ### Requirement: SF-14 Zipper reduction
 
 For `fs` = 48000, input sine `1 kHz`, amplitude 0.5, `Q` 0.707, a change at sample `T0` = 4809 (after 4809 settled samples; a 1 kHz sine at 48 kHz has period 24, so this is a 135 degree phase where no case sees a zero crossing in the switched path), `N` = 512: let `D = max |y[n] - y[n-1]|` over `n` in [`T0`, `T0 + N + 512`). For each case below, `D(ramp) <= 0.5 * D(snap)` and `D(ramp) <= 0.15`, where snap is `setCoeffs(target)` at `T0`.

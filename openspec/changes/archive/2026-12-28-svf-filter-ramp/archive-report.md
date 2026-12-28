@@ -13,7 +13,7 @@
 
 | Gate | Result |
 |---|---|
-| Task Completion | PASS for implementation tasks (1.1-3.5 checked). Open: 4.1 (SDD docs commit, not an implementation task; the docs commit itself is the orchestrator's step). |
+| Task Completion | PASS for implementation tasks (1.1-3.5 checked). 4.1 (SDD docs commit) is ticked and landed as `87b56fd`. |
 | Native Review Receipt | NOT SATISFIED (no receipt topics in Engram). Intentional archive per owner request; see Manual archive. |
 | Verify verdict | PASS WITH WARNINGS (0 CRITICAL, 5 WARNING, 4 SUGGESTION) at 86bd21a. Test gaps W-1..W-4, S-1, S-2 closed in `3ea9064`; W-5 closed by apply-progress #950. Post-verify addendum in `verify-report.md`. |
 
@@ -56,7 +56,7 @@ Delta preamble note: the delta's preamble said "SF-11 to SF-15" but only SF-11..
 | 01303f2 (B) | feat(core): add SvfFilter::setTarget coefficient ramp, tests SF-1..SF-12 cases, header, README |
 | 86bd21a (C) | test(core): ramp stability (SF-13) and zipper reduction (SF-14) |
 | 3ea9064 (D) | test(core): closes verify W-1..W-4, S-1, S-2 (5 new cases, 1 extended, perSampleRamp helper) |
-| (docs commit) | docs(sdd): svf-filter-ramp artifacts. Its size is not measured here; see PR description. |
+| (docs commit) | `87b56fd` docs: archive svf-filter-ramp and promote main specs. Its size is not measured here; see PR description. |
 
 ### Size
 
@@ -92,7 +92,7 @@ Tool finding: single-lens `review finalize` needs `--evidence`.
 
 ## Accepted Follow-ups
 
-- Strict-IEEE / no-fast-math guard chore (`/fp:fast` and `-ffast-math` must be rejected in CMake). Not landed. The bit-exact tests depend on it. Should land before or with the next slice.
+- Strict-IEEE / no-fast-math guard chore (`/fp:fast` and `-ffast-math` must be rejected in CMake; also pin floating-point contraction, `/fp:precise` with `-ffp-contract=off` or the MSVC equivalent, because the bit-exact tests compare a header expression with a test-side copy and fused multiply-add could round them differently). Not landed. The bit-exact tests depend on it. Should land before or with the next slice.
 - The 1e308 `b - a` overflow suggestion from review B (mix gains of opposite sign near 1e308). The mix never feeds the state and output stays finite, so this is accepted, not fixed.
 - Duplicated reference loops in two older tests.
 - S-3 and S-4 optional test suggestions (same-mode ramp pairs; literal copy-at-300 comparison for "Snap cancels a ramp"). Skipped.
@@ -106,5 +106,5 @@ LFOs, envelope, mod matrix; APVTS wiring; chart UI; external modulation; CI, plu
 ## Archive Actions
 
 - Delta specs merged into `openspec/specs/svf-filter/spec.md` (MODIFIED and ADDED blocks applied) and the `svf-design` out-of-scope text updated, BEFORE the move.
-- The change folder was copied to `openspec/changes/archive/2026-12-28-svf-filter-ramp/` (proposal.md, design.md, tasks.md, verify-report.md with the post-verify addendum, specs/svf-filter/spec.md, archive-report.md). The originals under `openspec/changes/svf-filter-ramp/` still exist because no delete tool was available. The orchestrator must delete them (see the result contract).
-- Tasks: 4.1 (SDD docs commit) is still unchecked in the archived tasks.md. It is the docs commit itself and is ticked by the orchestrator after committing.
+- The change folder was copied to `openspec/changes/archive/2026-12-28-svf-filter-ramp/` (proposal.md, design.md, tasks.md, verify-report.md with the post-verify addendum, specs/svf-filter/spec.md, archive-report.md). The originals under `openspec/changes/svf-filter-ramp/` were verified byte-identical to the copies and then removed by the orchestrator, so only the archive folder remains.
+- Tasks: 4.1 (SDD docs commit) is ticked in the archived tasks.md; the commit is `87b56fd`.

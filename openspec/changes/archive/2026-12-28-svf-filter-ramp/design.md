@@ -4,7 +4,7 @@
 
 `SvfFilter` stores a ramp as `(start, target, length, position)`. While it is active, each frame evaluates the interpolated `SvfCoeffs` in closed form and passes it to the existing `derive()`. When settled, `process` runs the slice-1 loop on an unchanged `run_`. Header-only; no signature changes.
 
-Implements SF-1, SF-2, SF-8 and SF-10 to SF-14 of the delta spec, which is normative for values. One SF-14 scenario cannot pass as written; see Open Questions.
+Implements SF-1, SF-2, SF-8 and SF-10 to SF-14 of the delta spec, which is normative for values. One SF-14 scenario could not pass as first written (T0 = 4800); it was corrected to T0 = 4809 for every case before tasks, see Open Questions.
 
 ## Architecture Decisions
 
