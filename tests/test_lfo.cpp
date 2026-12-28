@@ -1,3 +1,14 @@
+// Tests for nisyandan::Lfo (spec: openspec/changes/mod-lfo-core/specs/mod-lfo/spec.md). Spec id -> cases:
+//   LFO-1 API, value() const, copies   LFO-2 defaults, lifecycle   LFO-3 rate clamp, control-rate sanitising
+//   LFO-4 drift and grid D             LFO-5 return-then-advance, rate change   LFO-6 shapes
+//   LFO-7 square                       LFO-8 offset   LFO-9 setPhase   LFO-12 block splitting   LFO-13 robustness
+// LFO-10 (hash vectors) and LFO-11 (sample-and-hold, seed) are deferred to the follow-up change mod-lfo-sample-hold,
+// together with the sample-and-hold scenarios of LFO-2, LFO-8, LFO-9, LFO-12 and LFO-13.
+// Exact grids (every phase is a dyadic fraction, so == comparisons are legal):
+//   D: control rate 1024 Hz, 4 Hz  -> 256 ticks per cycle, increment 1/256.
+//   C: control rate 100 Hz, requests above 25 Hz (0.25 * rate clamp) -> 4 ticks per cycle, increment 1/4.
+// Expected values come from test-side models (IntPhase, modelShape) that never call Lfo.
+
 #include <nisyandan/Lfo.h>
 
 #include <catch2/catch_test_macros.hpp>
@@ -116,17 +127,21 @@ std::size_t mismatches(Lfo l, const IntPhase& ip, LfoShape s, std::size_t n, dou
     }
     return bad;
 }
-// Largest |cycle + phase - model(i)| observed after tick i = 1..n; NaN poisons the result.
+// Largest |cycle + phase - model(i)| observed after tick i = 1..n; a NaN error is never overwritten by a later
+// finite one (the NaN is returned).
 template <class F> double maxDrift(Lfo& l, std::size_t n, F model)
 {
     double worst = 0.0;
+    bool bad = false;
     for (std::size_t i = 1; i <= n; ++i) {
         l.tick();
         const double e = std::fabs(pos(l) - model(i));
-        if (!(e <= worst))
+        if (std::isnan(e))
+            bad = true;
+        else if (e > worst)
             worst = e;
     }
-    return worst;
+    return bad ? kNaN : worst;
 }
 } // namespace
 
@@ -258,8 +273,16 @@ TEST_CASE("LFO-2 Defaults", "[lfo][LFO-2]")
     REQUIRE(l.phase() == 0.0);
     REQUIRE(l.cycle() == 0);
     REQUIRE(l.tick() == 0.0f);
-    run(l, 1499, 0);
+    // Default shape is Sine: the second tick is sin(2*pi/1500) (a triangle would give 4/1500).
+    REQUIRE(std::fabs(l.tick() - std::sin(2.0 * kPi / 1500.0)) < 1e-6);
+    run(l, 1498, 0);
     REQUIRE(std::fabs(pos(l) - 1.0) < 1e-9);
+    // Default pulse width is 0.5: a fresh Lfo set to Square is high for half of a 500-tick period (3 Hz at 1500 Hz).
+    Lfo sq;
+    sq.setShape(LfoShape::Square);
+    sq.setRateHz(3.0);
+    const auto v = run(sq, 500, 0);
+    REQUIRE(std::count(v.begin(), v.end(), 1.0f) == 250);
 }
 
 TEST_CASE("LFO-6 Phase-0 values per shape", "[lfo][LFO-6]")
@@ -693,7 +716,10 @@ bool survives(Lfo l, const std::vector<Bad>& bads)
 TEST_CASE("LFO-13 Robustness input matrix", "[lfo][LFO-13]")
 {
     const std::vector<Bad> all = badInputs();
-    REQUIRE(all.size() == 44);
+    // 8 rate + 10 prepare + 7 offset + 7 width + 6 phase + 2 shape + 4 seed, as listed in badInputs().
+    REQUIRE(all.size() == 8 + 10 + 7 + 7 + 6 + 2 + 4);
+    // Shapes 0..4 are the implemented ones; SampleAndHold (5) is left out because it evaluates as Sine in this change
+    // (reserved; its robustness is added with mod-lfo-sample-hold). 99 and -1 are unknown shapes.
     for (const int shape : {0, 1, 2, 3, 4, 99, -1}) {
         Lfo base;
         base.setShape(static_cast<LfoShape>(shape));
@@ -733,5 +759,69 @@ TEST_CASE("LFO-13 Unknown shape acts as sine; sanitised values equal neutral one
         const auto vw = run(w, 1000, 0);
         REQUIRE(std::count(vw.begin(), vw.end(), -1.0f) > 100);
         REQUIRE(sameBits(vw, run(n, 1000, 0)));
+    }
+}
+
+TEST_CASE("LFO-4 Drift: 3 Hz at 1500 Hz over 1e7 ticks", "[lfo][LFO-4]")
+{
+    // 3 Hz at 1500 Hz is exactly 500 ticks per cycle, but inc = 1/500 is not representable in double.
+    Lfo l = makeLfo(1500.0, 3.0, LfoShape::SawUp);
+    l.reset();
+    constexpr std::uint64_t kTicks = 10000000, kStep = 1000;
+    std::vector<float> buf(kStep);
+    double worst = 0.0;
+    bool inRange = true;
+    for (std::uint64_t n = kStep; n <= kTicks; n += kStep) {
+        l.process(buf.data(), static_cast<int>(kStep));
+        const std::uint64_t num = n * 3; // integer model of n * 3 / 1500
+        const double model = static_cast<double>(num / 1500) + static_cast<double>(num % 1500) / 1500.0;
+        const double e = std::fabs(pos(l) - model);
+        worst = std::isnan(e) || e > worst ? e : worst;
+        inRange = inRange && sane(l);
+    }
+    REQUIRE(worst <= 1e-9);
+    REQUIRE(inRange);
+    // The exact wrap tick is not asserted: rounding may move it by one tick.
+    if (l.cycle() == 20000)
+        REQUIRE(l.phase() < 1e-9);
+    else {
+        REQUIRE(l.cycle() == 19999);
+        REQUIRE(l.phase() > 1.0 - 1e-9);
+    }
+}
+
+TEST_CASE("LFO-4 Other rates and control rates", "[lfo][LFO-4]")
+{
+    for (const double cr : {1500.0, 1378.125, 3000.0}) {
+        for (const double r : {0.1, 1.0, 7.3, 20.0, 50.0}) {
+            Lfo l = makeLfo(cr, r, LfoShape::SawUp);
+            l.reset();
+            // Each cycle takes floor(cr/r) or ceil(cr/r) ticks. When cr/r is an integer (floor == ceil) the inexact
+            // increment may move a wrap by one tick (the spec's own rounding note for LFO-4), so one tick of slack.
+            const double lo = std::floor(cr / r) - (std::floor(cr / r) == std::ceil(cr / r) ? 1.0 : 0.0);
+            const double hi = std::ceil(cr / r) + (std::floor(cr / r) == std::ceil(cr / r) ? 1.0 : 0.0);
+            double worst = 0.0, worstGap = 0.0;
+            std::size_t badGaps = 0, wraps = 0, lastWrap = 0;
+            std::uint64_t seen = 0;
+            for (std::size_t n = 1; n <= 1000000; ++n) {
+                l.tick();
+                if (l.cycle() != seen) {
+                    seen = l.cycle();
+                    const double gap = static_cast<double>(n - lastWrap);
+                    badGaps += gap >= lo && gap <= hi ? 0 : 1;
+                    worstGap = std::max(worstGap, gap);
+                    lastWrap = n;
+                    ++wraps;
+                }
+                if (n % 1000 == 0) {
+                    const double e = std::fabs(pos(l) - static_cast<double>(n) * r / cr);
+                    worst = std::isnan(e) || e > worst ? e : worst;
+                }
+            }
+            INFO("cr " << cr << " rate " << r << " worst drift " << worst << " longest cycle " << worstGap);
+            REQUIRE(worst <= 1e-9);
+            REQUIRE(badGaps == 0);
+            REQUIRE(wraps >= static_cast<std::size_t>(0.99 * 1e6 * r / cr)); // non-vacuity: the cycles were counted
+        }
     }
 }

@@ -9,17 +9,26 @@ namespace nisyandan {
 // the unknown-shape fall-through (Sine) until it is implemented.
 enum class LfoShape : int { Sine = 0, Triangle = 1, SawUp = 2, SawDown = 3, Square = 4, SampleAndHold = 5 };
 
-// Control-rate LFO: one bipolar value in [-1, 1] per tick() or process() slot; the caller owns the control grid
-// (prepare(controlRate) is that grid's rate). State is a double phase in [0, 1) and a uint64 cycle counter, so
-// the position n * rate / controlRate stays exact to about 1e-9 cycle over 1e7 ticks. tick() returns the value at
-// the current state and then advances (return, then advance); value() is what the next tick() returns. Header-only,
-// JUCE-free, noexcept, allocation-free, trivially copyable. Requires IEEE semantics: never build with /fp:fast or
-// -ffast-math (NaN handling and the bit-exact tests depend on it). Notes:
-//  - Rates above 0.25 * controlRate (and 50 Hz) are clamped; saw, square and edges alias at control rate and are
-//    quantised to one tick (an edge can land one tick late at inexact rates).
-//  - The offset is applied at evaluation only; retrigger() with an offset can repeat the sample-and-hold value once,
-//    and retrigger() right after a tick that completed a cycle skips an index that was never heard.
-//  - std::sin is bit-exact only within one build; the other shapes are bit-exact on any IEEE platform.
+// Control-rate LFO: one bipolar value in [-1, 1] per tick() or process() slot. The caller owns the control grid;
+// prepare(controlRate) is that grid's rate. Header-only, JUCE-free, noexcept, allocation-free, trivially copyable.
+//
+// Order: tick() returns the value at the current state and then advances (return, then advance). value() is what
+// the next tick() returns, without changing state.
+//
+// State: a double phase in [0, 1) plus a uint64 cycle counter. A double phase (not float) keeps the position
+// n * rate / controlRate exact to about 1e-9 cycle over 1e7 ticks; a float phase would drift at low rates.
+//
+// Rate clamp: requests are limited to min(50 Hz, 0.25 * controlRate). 50 Hz is the LFO range; 0.25 * controlRate
+// keeps at most one wrap per tick (increment <= 0.25) and at least four ticks per cycle, so shapes stay recognisable.
+//
+// Aliasing: saw, square and edges alias at control rate and are quantised to one tick (an edge can land one tick
+// late at inexact rates). The offset is applied at evaluation only; retrigger() with an offset can repeat the
+// sample-and-hold value once, and retrigger() right after a tick that completed a cycle skips an index that was
+// never heard.
+//
+// Numerics: requires IEEE semantics, so never build with /fp:fast or -ffast-math (NaN handling and the bit-exact
+// tests depend on it). std::sin is bit-exact only within one build; the other shapes are bit-exact on any IEEE
+// platform.
 class Lfo {
 public:
     // Control rate outside [1, 1e9] (or NaN) falls back to 1500 Hz. Re-applies the rate clamp, resets the position,
@@ -57,6 +66,7 @@ public:
     }
     // Wrapped into [0, 1) (non-finite becomes 0); never touches phase or cycle.
     void setPhaseOffset(double o) noexcept { offset_ = wrap01(o); }
+    // Reserved for SampleAndHold; no effect yet; kept by reset and prepare.
     void setSeed(std::uint64_t s) noexcept { seed_ = s; }
 
     // What the next tick() returns, without changing any state.
