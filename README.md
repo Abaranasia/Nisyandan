@@ -18,9 +18,9 @@ cmake --build build --config Debug
 ctest --test-dir build -C Debug --output-on-failure
 ```
 
-Plugin build (opt-in, separate directory). JUCE is taken from `NISYANDAN_JUCE_DIR` (default `../../JUCE`
-relative to this repo, which bypasses the pin with a CMake warning); if absent, pinned JUCE 9.0.0 is fetched.
-On Windows CMake picks the Visual Studio 18 2026 generator by default.
+Plugin build (opt-in, separate directory). By default the pinned JUCE 9.0.7 (`cmake/JucePin.cmake`) is
+downloaded. A local JUCE is opt-in via `-DNISYANDAN_JUCE_DIR=<checkout>`; it bypasses the pin and CMake
+warns about it. On Windows CMake picks the Visual Studio 18 2026 generator by default.
 
 ```
 cmake -S . -B build-plugin -DNISYANDAN_BUILD_PLUGIN=ON
@@ -29,8 +29,14 @@ cmake --build build-plugin --config Debug --target nisyandan_plugin_tests
 ctest --test-dir build-plugin -C Debug --output-on-failure
 ```
 
-To force the pinned download even when a local JUCE exists, add `-DNISYANDAN_JUCE_DIR=<nonexistent path>`.
+`NISYANDAN_JUCE_DIR` is a cached variable: to return to the pinned download, pass `-DNISYANDAN_JUCE_DIR=`.
 Other options: `-DNISYANDAN_JUCE_FETCH=OFF`, `-DNISYANDAN_USE_SYSTEM_CATCH2=ON`, `-DNISYANDAN_SANITIZE=ON` (clang/gcc).
+
+Target names: real targets are `nisyandan_core` (core library), `nisyandan_tests` (core tests),
+`NisyandanPlugin` / `NisyandanPluginTests` (JUCE plugin and its tests; CamelCase follows JUCE's
+`juce_add_plugin` naming). `nisyandan_plugin` and `nisyandan_plugin_tests` are lower-case convenience
+aliases: custom targets that only depend on the real ones, so they can be built with `--target` and show up
+in Visual Studio solutions.
 
 ## Architecture
 

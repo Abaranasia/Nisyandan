@@ -1,5 +1,5 @@
 # Plugin-layer tests (opt-in: only reached when NISYANDAN_BUILD_PLUGIN=ON). Catch2 (already used by
-# the core tests) drives them; the test exe links the plugin's shared-code target, so it exercises the
+# the core tests; its targets and catch_discover_tests come from tests/CMakeLists.txt) drives them; the test exe links the plugin's shared-code target, so it exercises the
 # real AudioProcessor, APVTS layout and editor. A listener in plugin_test_main.cpp initialises JUCE.
 add_executable(NisyandanPluginTests
   plugin_test_main.cpp

@@ -15,20 +15,21 @@ add_subdirectory(tests)
 
 # Opt-in JUCE plugin (VST3 + Standalone). OFF by default: the default build stays CXX-only and
 # JUCE-free. Use a separate build directory (e.g. build-plugin) when turning this on.
-option(NISYANDAN_BUILD_PLUGIN "Build the JUCE VST3 + Standalone plugin (local JUCE or pinned fetch)" OFF)
-set(NISYANDAN_JUCE_DIR "${CMAKE_SOURCE_DIR}/../../JUCE" CACHE PATH
-  "Path to a JUCE checkout containing CMakeLists.txt (used when NISYANDAN_BUILD_PLUGIN=ON)")
+option(NISYANDAN_BUILD_PLUGIN "Build the JUCE VST3 + Standalone plugin (pinned JUCE fetch, or a local JUCE via NISYANDAN_JUCE_DIR)" OFF)
+# Empty by default: the pinned JUCE download is used. A local checkout is opt-in (and bypasses the pin).
+set(NISYANDAN_JUCE_DIR "" CACHE PATH
+  "Optional path to a local JUCE checkout (bypasses the pin; empty = use the pinned download)")
 set(PROJECT_PREFIX NISYANDAN)
 include(JucePin) # NISYANDAN_JUCE_VERSION, NISYANDAN_JUCE_SHA, NISYANDAN_JUCE_SHA256
-option(NISYANDAN_JUCE_FETCH "Download pinned JUCE ${NISYANDAN_JUCE_VERSION} when NISYANDAN_JUCE_DIR has no JUCE" ON)
+option(NISYANDAN_JUCE_FETCH "Download pinned JUCE ${NISYANDAN_JUCE_VERSION} when NISYANDAN_JUCE_DIR is empty or has no JUCE" ON)
 if(NISYANDAN_BUILD_PLUGIN)
-  if(EXISTS "${NISYANDAN_JUCE_DIR}/CMakeLists.txt")
+  if(NISYANDAN_JUCE_DIR AND EXISTS "${NISYANDAN_JUCE_DIR}/CMakeLists.txt")
     set(_nisyandan_juce_src "${NISYANDAN_JUCE_DIR}")
     message(WARNING "Nisyandan: using local JUCE at '${NISYANDAN_JUCE_DIR}', which bypasses the pinned "
       "JUCE ${NISYANDAN_JUCE_VERSION} (${NISYANDAN_JUCE_SHA}) and is not verified against it. "
-      "Point -DNISYANDAN_JUCE_DIR at a checkout that does not exist to use the pinned download.")
+      "Leave NISYANDAN_JUCE_DIR empty to use the pinned download.")
   elseif(NISYANDAN_JUCE_FETCH)
-    message(STATUS "Nisyandan: no JUCE at '${NISYANDAN_JUCE_DIR}'; fetching JUCE ${NISYANDAN_JUCE_VERSION} "
+    message(STATUS "Nisyandan: fetching pinned JUCE ${NISYANDAN_JUCE_VERSION} "
       "(${NISYANDAN_JUCE_SHA}). On failure set -DNISYANDAN_JUCE_DIR=<JUCE checkout> "
       "or -DNISYANDAN_JUCE_FETCH=OFF.")
     include(FetchContent)
@@ -45,7 +46,7 @@ if(NISYANDAN_BUILD_PLUGIN)
     set(_nisyandan_juce_src "${juce_SOURCE_DIR}")
   else()
     message(FATAL_ERROR
-      "NISYANDAN_JUCE_DIR='${NISYANDAN_JUCE_DIR}' does not contain a JUCE CMakeLists.txt and "
+      "NISYANDAN_JUCE_DIR='${NISYANDAN_JUCE_DIR}' is empty or has no JUCE CMakeLists.txt and "
       "NISYANDAN_JUCE_FETCH=OFF. Set -DNISYANDAN_JUCE_DIR=<path to a JUCE checkout>, "
       "or set NISYANDAN_JUCE_FETCH=ON, or leave NISYANDAN_BUILD_PLUGIN=OFF.")
   endif()

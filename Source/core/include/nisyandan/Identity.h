@@ -5,8 +5,9 @@
 namespace nisyandan {
 
 // Plugin identity, mirrored from Source/plugin/CMakeLists.txt (juce_add_plugin) and checked against the
-// JucePlugin_* macros by the plugin-layer tests. These values are FROZEN once a build is released:
-// hosts key saved projects, presets and automation on them. Never change them after release.
+// JucePlugin_* macros by the plugin-layer tests. The product name, manufacturer code, plugin code and
+// bundle id are FROZEN once a build is released: hosts key saved projects, presets and automation on
+// them. Never change those after release. kVersion is not frozen; it tracks each release.
 inline constexpr std::string_view kProductName = "Nisyandan";
 inline constexpr std::string_view kCompanyName = "Alter";
 inline constexpr std::string_view kManufacturerCode = "Altr";

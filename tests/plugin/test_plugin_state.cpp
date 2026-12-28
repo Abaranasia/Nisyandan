@@ -49,21 +49,39 @@ TEST_CASE("State round-trips and keeps the schema version", "[plugin][state]")
     CHECK(saveState(b) == saved); // saving the restored processor reproduces the blob
 }
 
-TEST_CASE("Older and newer schema versions load and are re-stamped", "[plugin][state]")
+namespace {
+juce::MemoryBlock blobWithVersion(int version)
 {
     NisyandanAudioProcessor a;
     const auto saved = saveState(a);
     auto xml = juce::AudioProcessor::getXmlFromBinary(saved.getData(), static_cast<int>(saved.getSize()));
-    REQUIRE(xml != nullptr);
+    xml->setAttribute("schemaVersion", version);
+    juce::MemoryBlock blob;
+    juce::AudioProcessor::copyXmlToBinary(*xml, blob);
+    return blob;
+}
+} // namespace
 
-    for (const int version : {0, 99}) {
-        xml->setAttribute("schemaVersion", version);
-        juce::MemoryBlock blob;
-        juce::AudioProcessor::copyXmlToBinary(*xml, blob);
-        NisyandanAudioProcessor b;
-        b.setStateInformation(blob.getData(), static_cast<int>(blob.getSize()));
-        CHECK(schemaOf(b) == np::kStateSchemaVersion);
-    }
+TEST_CASE("An older schema version loads and is migrated to the current one", "[plugin][state]")
+{
+    const auto blob = blobWithVersion(0);
+    NisyandanAudioProcessor b;
+    b.setStateInformation(blob.getData(), static_cast<int>(blob.getSize()));
+    CHECK(schemaOf(b) == np::kStateSchemaVersion);
+}
+
+TEST_CASE("A newer schema version loads best-effort but is not re-stamped as current", "[plugin][state]")
+{
+    const auto blob = blobWithVersion(99);
+    NisyandanAudioProcessor b;
+    b.setStateInformation(blob.getData(), static_cast<int>(blob.getSize()));
+    CHECK(schemaOf(b) == 99);
+
+    // Saving again must not claim the state conforms to the current schema.
+    const auto resaved = saveState(b);
+    const auto xml = juce::AudioProcessor::getXmlFromBinary(resaved.getData(), static_cast<int>(resaved.getSize()));
+    REQUIRE(xml != nullptr);
+    CHECK(xml->getIntAttribute("schemaVersion", -1) == 99);
 }
 
 TEST_CASE("Empty, null, malformed and foreign state is ignored without crashing", "[plugin][state]")

@@ -1,7 +1,8 @@
 #pragma once
 #include <cmath>
 
-// Origin: copied from the shared template (_shared/template/core/ParamSmoother.h), our own code.
+// Provenance: copied from this author's shared template (_shared/template/core/ParamSmoother.h); the
+// project license is TBD.
 namespace nisyandan {
 
 // One-pole (exponential) parameter smoother. Header-only, allocation-free.

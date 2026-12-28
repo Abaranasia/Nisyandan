@@ -5,7 +5,9 @@
 option(NISYANDAN_USE_SYSTEM_CATCH2 "Use an installed Catch2 3.x instead of the pinned fetch" OFF)
 
 if(NISYANDAN_USE_SYSTEM_CATCH2)
-  find_package(Catch2 3 REQUIRED)
+  # GLOBAL: the imported Catch2 targets must also be visible to tests/plugin, which is added from the
+  # root directory and so is not a child scope of this one.
+  find_package(Catch2 3 REQUIRED GLOBAL)
 else()
   include(FetchContent)
   FetchContent_Declare(Catch2

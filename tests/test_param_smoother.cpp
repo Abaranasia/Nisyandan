@@ -58,22 +58,36 @@ TEST_CASE("ParamSmoother with a time constant under one sample jumps straight to
     CHECK(s.isSettled());
 }
 
-TEST_CASE("ParamSmoother output is independent of how the samples are grouped", "[smoother]")
+TEST_CASE("ParamSmoother retargeting mid-stream continues from the current value", "[smoother]")
 {
-    // The smoother advances per sample, so any chunking of the same run must give identical values.
-    auto run = [](int chunk) {
+    ParamSmoother s;
+    s.prepare(44100.0, 0.02);
+    s.snapTo(0.0f);
+    s.setTarget(1.0f);
+    float before = 0.0f;
+    for (int i = 0; i < 300; ++i) before = s.next();
+    REQUIRE(before > 0.0f);
+    REQUIRE(before < 1.0f);
+
+    s.setTarget(-1.0f); // reverse direction in the middle of the ramp
+    const float after = s.next();
+    CHECK(after < before);                 // heads toward the new target...
+    CHECK(before - after < 0.01f);         // ...from where it was: no jump
+    CHECK(s.target() == -1.0f);
+}
+
+TEST_CASE("ParamSmoother is deterministic for an identical call sequence", "[smoother]")
+{
+    auto run = [] {
         ParamSmoother s;
         s.prepare(44100.0, 0.02);
         s.snapTo(-1.0f);
-        s.setTarget(2.0f);
         std::vector<float> out;
-        for (int done = 0; done < 4096;) {
-            const int n = std::min(chunk, 4096 - done);
-            for (int i = 0; i < n; ++i) out.push_back(s.next());
-            done += n;
+        for (int i = 0; i < 4096; ++i) {
+            if (i % 1000 == 0) s.setTarget(i % 2000 == 0 ? 2.0f : -0.5f); // retarget every 1000 samples
+            out.push_back(s.next());
         }
         return out;
     };
-    const auto reference = run(1);
-    for (const int chunk : {7, 512, 4096}) CHECK(run(chunk) == reference);
+    CHECK(run() == run());
 }

@@ -24,6 +24,11 @@ TEST_CASE("Identity constants match the frozen plugin identity", "[identity]")
     CHECK(kManufacturerCode == "Altr");
     CHECK(kPluginCode == "Nsyd");
     CHECK(kBundleId == "com.alter.nisyandan");
+}
+
+// Not frozen: bump together with project(... VERSION ...) in the root CMakeLists.txt at each release.
+TEST_CASE("Version constant matches the current release", "[identity]")
+{
     CHECK(kVersion == "0.1.0");
 }
 
