@@ -147,7 +147,7 @@ No migration required. Nothing calls the filter yet.
 | CMake, README | ~5 | ~5 |
 | **Total** | **~483** | **~609** |
 
-Delivered: commit B ~57 lines, commit C ~645 lines (code 102, tests 543 against the ~330 forecast, +65%, because of the value-pinning tests), cumulative ~706 of the 800 budget; exceeds the generic 400-line guideline. Cleanup commit D (verify findings): +334/-192 lines (net +142: code 10, tests 415 changed with net +55, docs ~101 incl. the 77-line verify-report). SDD documents go in a separate docs-only commit.
+**Delivered and budget statement (identical in proposal, design, tasks and verify-report).** Counting basis: net changed lines (added minus removed) per commit, as recorded during apply and cleanup; not recomputed from git at archive time (see `archive-report.md`). Delivered A+B+C ~706 lines (B ~57, C ~645, rounded recorded figures; C's recorded parts code 102 + tests 543 + CMake/README ~6 sum to 651, so the parts are only good to about 6 lines; tests overshot the ~330 forecast by +65% because of the value-pinning tests). Cleanup commit D after verify: +334/-192 gross, net +142 (code 10, tests net +55, docs 77 = the verify report). With D, the single PR totals about 848 net lines, so it EXCEEDS the 800-line budget by about 6%. This is recorded as a budget exception. It also exceeds the generic 400-line guideline. SDD documents go in a separate docs-only commit.
 
 ## Open Questions
 

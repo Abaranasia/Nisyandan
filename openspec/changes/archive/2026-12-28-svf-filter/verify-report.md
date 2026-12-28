@@ -64,14 +64,17 @@ SUGGESTION
 - S-c Duplicated helpers across test files (kPi/kNaN/kInf, mode lists in test_svf_design.cpp and test_svf_filter.cpp).
 - S-d Ceiling boundary (S3) is an effectively equivalent mutant; optional exact-1e6 state test.
 
-Next: sdd-archive after the optional doc fixes (W1, W5, W6) and comment cleanup (W2); no CRITICAL.
+Next (superseded): sdd-archive after the optional doc fixes (W1, W5, W6) and comment cleanup (W2); no CRITICAL. DONE: the fixes landed in cleanup commit D (below) and the change was archived on 2026-12-28 (see `archive-report.md`).
 
 ## Resolution (cleanup commit D, batch 3)
 - W1 fixed: spec.md SF-5 and design.md now state the clamp is not observable in "Huge finite input"; it is pinned by `SvfCoeffs{1,2,4,0,0}` and the inf - inf NaN case.
 - W2 fixed: process-history comments removed from tests/test_svf_filter.cpp; banners are per requirement SF-1..SF-10 and every test carries its `[SF-n]` tag.
 - W3 accepted: squashed commits B and C cannot show RED/GREEN; unchanged.
 - W4 fixed: tests for non-finite m0/m1/m2 (S1), the inf - inf NaN output (S2); both fail against their mutants and pass on the real code.
-- W5 fixed: forecasts in proposal.md, tasks.md and design.md refreshed to the delivered sizes.
+- W5 fixed: forecasts in proposal.md, tasks.md and design.md refreshed to the delivered sizes. Budget statement (identical in proposal, design, tasks and this report): delivered A+B+C ~706 lines; with cleanup commit D (+334/-192 gross, net +142: code 10, tests net +55, docs 77) the PR totals about 848 net lines, so the single PR EXCEEDS the 800-line budget by about 6%. Recorded as a budget exception. Counting basis: net changed lines as recorded during apply and cleanup, not recomputed from git at archive time.
 - W6 fixed: tasks.md V.2 is now a runnable command.
-- S-a done (SF tags). S-b done (named constants, one pin setting, one tolerance). S-c not done: the helpers shared with test_svf_design.cpp stay duplicated (separate translation units; a shared test header is out of scope).
+- S-a done (SF tags).
+- S-b partly done: the tolerance literals (1e-6 / 1e-4) remain inline; the pin setting is held twice, as `kPinFc` / `kPinQ` / `kPinFs` and as the hand-written `kPin` coefficients, with 0.02 / 3000 / 2000 still inline. (An earlier version of this line overstated it as "one pin setting, one tolerance".)
+- S-c not done: the helpers shared with test_svf_design.cpp stay duplicated (separate translation units; a shared test header is out of scope).
 - S-d done as a legitimate test: state exactly 1e6 (g = 1, k = 2, impulse 2e6) is cleared; the float just below 2e6 (state 1e6 - 0.0625) is kept. The `<=` mutant is killed. A state of the largest double below 1e6 is not reachable from a float impulse, so the lower neighbour is the largest float-grained value.
+- Accepted follow-ups (not blocking): (1) the strict-IEEE (no fast-math) assumption of the NaN/Inf tests should be guarded in CI/CMake later; (2) the strict-ceiling test follows the `kStateCeiling` constant rather than pinning the literal 1e6.

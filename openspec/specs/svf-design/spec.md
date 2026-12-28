@@ -22,7 +22,7 @@ Fixed values below are normative. Constant names are suggestions; the design pha
 | `kSvfMagnitudeFloor` | 1e-10 | minimum linear magnitude fed to dB |
 | `kSvfMagnitudeFloorDb` | -200.0 | dB value at and below the floor |
 
-A "valid sample rate" is finite and `>= 1.0` Hz. Any other value (NaN, +/-inf, zero, negative, subnormal, or anything in (0, 1)) is replaced by `kSvfFallbackSampleRate` before use. (History, 2026-12: the former `> 0` rule let subnormal rates make `0.49 * fs` round to 0 and break `g > 0` and finiteness.)
+A "valid sample rate" is finite and in `[1.0, 1e9]` Hz (`kSvfMaxSampleRate` = 1e9). Any other value (NaN, +/-inf, zero, negative, subnormal, anything in (0, 1), or anything above 1e9) is replaced by `kSvfFallbackSampleRate` before use. (History, 2026-12: the former `> 0` rule let subnormal rates make `0.49 * fs` round to 0 and break `g > 0` and finiteness; rates above 1e9 are now invalid so the `tan` input and `0.49 * fs` never overflow.)
 
 Comparison tolerance `TOL(a, b)` used by response tests: `|a - b| <= 1e-9 * max(1, |b|)` (relative above unity, absolute below).
 
@@ -53,7 +53,7 @@ Every public function of this capability MUST be `noexcept`, stateless and deter
 
 ### REQ-3: Cutoff clamp
 
-`clampCutoffHz(fc, fs)` MUST return `min(max(fc, 5), 0.49 * fs_eff)` where `fs_eff` is `fs` if valid, else the fallback. The upper bound wins if the bounds cross. A NaN `fc` MUST be treated as `kSvfMinCutoffHz`; `+inf` clamps to the upper bound and `-inf` to the lower bound. The result MUST be finite and `> 0`.
+`clampCutoffHz(fc, fs)` MUST return `min(max(fc, 5), 0.49 * fs_eff)` where `fs_eff` is `fs` if valid (finite, in `[1, 1e9]`), else the fallback. The upper bound wins if the bounds cross. A NaN `fc` MUST be treated as `kSvfMinCutoffHz`; `+inf` clamps to the upper bound and `-inf` to the lower bound. The result MUST be finite and `> 0`.
 
 #### Scenario: Bounds at common rates
 - Given `fs` in {44100, 48000, 96000}
@@ -72,6 +72,13 @@ Every public function of this capability MUST be `noexcept`, stateless and deter
 - Then the results are identical to those for `fs` = 48000 (1000 and `0.49 * 48000`)
 - And `fs` = 1.0 is valid: the result for `fc` = 1000 is 0.49 (upper bound wins over the 5 Hz lower bound)
 - And the same fallback applies in `makeSvfCoeffs` (g equals the `fs` = 48000 value, finite, `> 0`, `< 40`) and `svfResponse`
+
+#### Scenario: Sample rate above 1e9 is invalid
+- Given `fs` is `nextafter(1e9, +inf)`, 2e9, 1e300, 1e308 or `DBL_MAX`
+- When `clampCutoffHz` is called with `fc` = 1000 and `fc` = 30000
+- Then the results are identical to those for `fs` = 48000
+- And `fs` = 1e9 is valid: `fc` = 1e9 gives exactly `0.49 * 1e9`
+- And `makeSvfCoeffs` and `svfResponse` return the same values (`==`) as for `fs` = 48000
 
 ### REQ-4: Octave mapping
 
@@ -127,7 +134,7 @@ BandPass MUST have unity gain at cutoff for any `k`. Peak MUST be LP minus HP: `
 
 ### REQ-7: Coefficient construction
 
-`makeSvfCoeffs(fc, res, mode, fs)` MUST return `g = tan(pi * fcc / fs_eff)` with `fcc = clampCutoffHz(fc, fs)`, `k = clamp(1 / resonanceToQ(res), 0.02, 2)`, and `m0..m2 = svfMix(mode, k)`. All fields MUST be finite, `g > 0`, and `g < 40`, for every input including NaN, +/-inf and invalid `fs`. No exception, no non-finite output.
+`makeSvfCoeffs(fc, res, mode, fs)` MUST return `g = tan(pi * fcc / fs_eff)` with `fcc = clampCutoffHz(fc, fs)`, `k = clamp(1 / resonanceToQ(res), 0.02, 2)`, and `m0..m2 = svfMix(mode, k)`. All fields MUST be finite, `g > 0`, and `g < 40`, for every input including NaN, +/-inf and every `fs` (invalid, or valid up to 1e9, or beyond 1e9 which falls back). No exception, no non-finite output.
 
 #### Scenario: Reference values
 - Given `fs` = 48000, `fc` = 1000, `res` = 0, mode LowPass
@@ -145,9 +152,14 @@ BandPass MUST have unity gain at cutoff for any `k`. Peak MUST be LP minus HP: `
 - Then `g2 == tan(pi * 1000 / fs)` within relative 1e-12
 
 #### Scenario: Always finite
-- Given `fc` in {NaN, +inf, -inf, -1, 0, 5, 1e9}, `res` in {NaN, -1, 0, 0.5, 1, 9}, `fs` in {NaN, -1, 0, 1, 44100, 96000, +inf}, all six modes
+- Given `fc` in {NaN, +inf, -inf, -1, 0, 5, 1e9}, `res` in {NaN, -1, 0, 0.5, 1, 9}, `fs` in {NaN, -1, 0, 1, 44100, 96000, 1e9, `nextafter(1e9, +inf)`, 1e308, `DBL_MAX`, +inf}, all six modes
 - When `makeSvfCoeffs` is called on the full product
 - Then every field passes `std::isfinite`, `g > 0`, `g < 40`, and `k` is in [0.02, 2]
+
+#### Scenario: Extreme valid rate
+- Given `fs` = 1e9
+- When `fc` = 5 and `fc` = 1e9
+- Then `g` equals `tan(pi * 5 / 1e9)` and `tan(pi * 0.49)` (relative 1e-12), both finite, `> 0`, `< 40`
 
 ### REQ-8: Analytic response
 
@@ -228,15 +240,11 @@ Tests MUST be written first (strict TDD): `tests/test_svf_design.cpp` (REQ-1 to 
 
 ## Out of scope
 
-Per-sample processing, ramping, stereo, state guards (`svf-filter`); LFO, envelope, matrix, UI, plugin wiring. No parameter IDs or saved state change.
+Per-sample processing, stereo and state guards are implemented by the separate `svf-filter` capability (slice 1: constant-coefficient filter, see `openspec/specs/svf-filter/spec.md`). Coefficient ramping is the next change, `svf-filter-ramp`. LFO, envelope, matrix, UI and plugin wiring are also out of scope here. No parameter IDs or saved state change.
 
 ## Assumptions made by this spec
 
-1. Invalid sample rate (non-finite or `< 1` Hz) falls back to 48 kHz instead of failing; this is a deliberate silent default.
+1. Invalid sample rate (non-finite, `< 1` Hz or `> 1e9` Hz) falls back to 48 kHz instead of failing; this is a deliberate silent default.
 2. `k` is clamped to [0.02, 2] inside `svfMix` too, so mix and coefficients stay consistent.
 3. The Nyquist value is the analytic limit `m0`, evaluated for `f >= fs/2`.
 4. Invalid hand-built coefficients yield a flat unity response so a chart never receives NaN.
-
-## Known limitations
-
-`makeSvfCoeffs` can return a non-finite `g` when the sample rate is finite but near `DBL_MAX` (about 1e308) because `pi*freq` overflows in `tan`. REQ-7 holds for every sample rate up to practical host values. Tracked as follow-up F1 in the archive report (`openspec/changes/archive/2026-12-28-svf-design/archive-report.md`). `svf-filter` must not assume REQ-7 for `fs > 1e9` until F1 lands.

@@ -4,19 +4,19 @@
 
 | Field | Value |
 |-------|-------|
-| Estimated changed lines | Delivered: B ~57 (code ~8, tests ~49). C ~645 (code 102, tests 543, CMake/README ~6; the forecast was tests ~330, so +65%). A+B+C cumulative ~706 of the 800 budget. Cleanup commit D (verify findings): +334/-192 lines (net +142: code 10, tests 415 changed with net +55, docs ~101 incl. the 77-line verify-report) |
-| 800-line budget risk | Low to Medium (A+B+C ~88% of budget; with D the PR totals net ~848, slightly over 800, because the cleanup rewrites already-counted test lines and adds the verify report; exceeds the generic 400 guideline) |
+| Estimated changed lines | Delivered A+B+C ~706 lines (B ~57: code ~8, tests ~49; C ~645, rounded recorded figures, C's parts code 102 + tests 543 + CMake/README ~6 sum to 651, so only good to about 6 lines; tests overshot the ~330 forecast by +65%). Cleanup commit D: +334/-192 gross, net +142 (code 10, tests net +55, docs 77 = the verify report). Net counting basis, as recorded during apply and cleanup, not recomputed from git at archive time |
+| 800-line budget risk | Exceeded: with D the single PR totals about 848 net lines, about 6% over the 800 budget (A+B+C ~706 alone was ~88% of it); recorded as a budget exception. Also exceeds the generic 400 guideline |
 | Chained PRs recommended | No |
-| Suggested split | One PR, three commits: A docs (orchestrator), B F1 fix, C SvfFilter |
+| Suggested split | One PR, four commits: A docs (orchestrator), B F1 fix, C SvfFilter, D cleanup + verify report |
 | Delivery strategy | single-pr |
 | Chain strategy | none |
 
 Decision needed before apply: No
 Chained PRs recommended: No
 Chain strategy: none
-400-line budget risk: High (generic guideline exceeded; the project budget is 800, risk Low to Medium)
+400-line budget risk: High (generic guideline exceeded; the project budget is 800, exceeded by about 6%, see above)
 
-Per commit (delivered): B ~57. C ~645 (the test file alone is 543 lines, driven by the value-pinning tests). D: +334/-192 lines (net +142: code 10, tests 415 changed with net +55, docs ~101 incl. the 77-line verify-report). B and C each got a separate bounded review and are independently green.
+Per commit (delivered): B ~57. C ~645 (the test file alone is 543 lines, driven by the value-pinning tests). D: +334/-192 gross, net +142 (code 10, tests net +55, docs 77). B and C each got a separate bounded review and are independently green.
 
 ### Suggested Work Units
 
@@ -58,6 +58,6 @@ Verify result: PASS WITH WARNINGS (0 CRITICAL, 6 WARNING, 4 SUGGESTION), see `ve
 
 ## Notes
 
-- Archive-time only (not now): apply the svf-design spec delta (Conventions, REQ-3, REQ-7, remove Known limitations) to `openspec/specs/svf-design`.
+- Archive-time (done at archive, 2026-12-28): the svf-design spec delta (Conventions, REQ-3, REQ-7, removal of Known limitations, Out of scope line) was applied to `openspec/specs/svf-design`, and `openspec/specs/svf-filter/spec.md` was created.
 - Out of scope: F2..F5 and `svf-filter-ramp` (`setTarget`, ramps).
 - Always record in apply notes which tests were true RED and which were characterization.
