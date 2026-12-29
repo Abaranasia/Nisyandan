@@ -27,6 +27,7 @@ include(Catch)
 
 add_executable(nisyandan_tests
   test_identity.cpp
+  test_lfo.cpp
   test_param_smoother.cpp
   test_svf_design.cpp
   test_svf_filter.cpp
