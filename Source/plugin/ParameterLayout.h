@@ -8,8 +8,9 @@ namespace nisyandan::plugin {
 //   1  bootstrap: no parameters yet, only the schemaVersion plumbing.
 inline constexpr int kStateSchemaVersion = 1;
 
-// Total number of parameters registered by createParameterLayout(). Parameter IDs are permanent API:
-// never rename, reorder or narrow a shipped parameter; new ones are appended.
+// Must equal the number of parameters registered by createParameterLayout(); the plugin tests verify it
+// (update both together). Parameter IDs are permanent API: never rename, reorder or narrow a shipped
+// parameter; new ones are appended.
 inline constexpr int kTotalParams = 0;
 
 juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();

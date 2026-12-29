@@ -4,6 +4,15 @@
 
 namespace {
 const juce::Identifier kSchemaVersionKey{"schemaVersion"};
+
+// Stamps the current schema version unless the state carries a newer one (loaded best-effort from a
+// newer build): a newer stamp is kept so a later save never claims it conforms to this schema.
+void stampSchemaVersion(juce::ValueTree& state)
+{
+    const int saved = static_cast<int>(state.getProperty(kSchemaVersionKey, 0));
+    if (saved <= nisyandan::plugin::kStateSchemaVersion)
+        state.setProperty(kSchemaVersionKey, nisyandan::plugin::kStateSchemaVersion, nullptr);
+}
 } // namespace
 
 NisyandanAudioProcessor::NisyandanAudioProcessor()
@@ -48,7 +57,7 @@ juce::AudioProcessorEditor* NisyandanAudioProcessor::createEditor()
 void NisyandanAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
 {
     auto state = apvts_.copyState();
-    state.setProperty(kSchemaVersionKey, nisyandan::plugin::kStateSchemaVersion, nullptr);
+    stampSchemaVersion(state);
     if (const auto xml = state.createXml())
         copyXmlToBinary(*xml, destData);
 }
@@ -60,9 +69,11 @@ void NisyandanAudioProcessor::setStateInformation(const void* data, int sizeInBy
     if (xml == nullptr || !xml->hasTagName(apvts_.state.getType())) return;
 
     // Ordered migrations go here, one step per schema bump: `if (savedVersion < N) migrateToN();`.
-    // Unknown or newer versions are loaded best-effort: the APVTS ignores properties it does not know.
+    // Newer versions are loaded best-effort (the APVTS ignores properties it does not know) and keep
+    // their saved version; older ones are migrated and then stamped current.
     apvts_.replaceState(juce::ValueTree::fromXml(*xml));
-    apvts_.state.setProperty(kSchemaVersionKey, nisyandan::plugin::kStateSchemaVersion, nullptr);
+    auto state = apvts_.state;
+    stampSchemaVersion(state);
 }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()

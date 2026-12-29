@@ -2,6 +2,7 @@
 #   include(ProjectWarnings)
 #   project_set_warnings(<target>)                       # warnings as errors, first-party targets only
 #   project_assert_juce_free(<core target>)              # configure-time guard (call via DEFER, see below)
+include("${CMAKE_CURRENT_LIST_DIR}/JuceLinkPattern.cmake") # PROJECT_JUCE_LINK_REGEX, shared with CheckNoJuceLinks
 
 # Applies the warning policy to a first-party target. Never use on JUCE or Catch2 targets.
 function(project_set_warnings target)
@@ -23,7 +24,7 @@ function(project_assert_juce_free target)
       continue()
     endif()
     foreach(_lib IN LISTS _libs)
-      if(_lib MATCHES "(^|[:>])juce")
+      if(_lib MATCHES "${PROJECT_JUCE_LINK_REGEX}")
         message(FATAL_ERROR "${target} must not link JUCE targets (found: ${_lib})")
       endif()
       if(TARGET ${_lib})

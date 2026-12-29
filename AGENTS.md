@@ -1,6 +1,6 @@
 # Agent notes: Nisyandan (JUCE realtime multi-mode filter)
 
-Conventions come from the global skills in `C:\Users\ran_k\.claude\skills\` (applied by trigger context):
+Conventions come from the author's global agent skills (installed under `~/.claude/skills/`, applied by trigger context):
 
 | Skill | Covers |
 |---|---|
@@ -16,7 +16,7 @@ Conventions come from the global skills in `C:\Users\ran_k\.claude\skills\` (app
 - Strict TDD: write the failing test first for every change to the core.
 - Parameter IDs are permanent API. Never rename, reorder, narrow or retype a shipped ID; append new ones, bump `versionHint` and `kStateSchemaVersion`, add an ordered state migration and a golden state blob.
 - Plugin identity (`PLUGIN_CODE` `Nsyd`, manufacturer `Altr`, bundle id `com.alter.nisyandan`) is frozen once released. `Source/core/include/nisyandan/Identity.h` mirrors it and a plugin test keeps the two in sync.
-- JUCE stays pinned in `cmake/JucePin.cmake` (9.0.0). Verify before bumping; see the file.
+- JUCE stays pinned in `cmake/JucePin.cmake` (9.0.7); the pinned download is the default. A local JUCE is opt-in via `NISYANDAN_JUCE_DIR` (default empty) and bypasses the pin with a warning. Verify before bumping; see the file.
 
 ## Reference-only policy
 

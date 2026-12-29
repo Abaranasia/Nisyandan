@@ -7,12 +7,10 @@ if(NOT DEFINED PROJECT_PREFIX)
   message(FATAL_ERROR "JucePin.cmake: set(PROJECT_PREFIX <UPPERCASE_NAME>) before include(JucePin)")
 endif()
 
-# Values below are the ones Ethernauta ships (JUCE 9.0.0).
-# TODO(verify before bumping to 9.0.7; research 2026-12-28 says it is the latest release):
-#   1. Resolve tag 9.0.7 to its commit SHA (git ls-remote https://github.com/juce-framework/JUCE refs/tags/9.0.7).
-#   2. Download https://github.com/juce-framework/JUCE/archive/<SHA>.tar.gz and compute its SHA256.
-#   3. Read BREAKING_CHANGES.md between 9.0.0 and 9.0.7; rebuild, run all tests and pluginval.
-# Do not invent or copy hashes: change all three values together.
-set(${PROJECT_PREFIX}_JUCE_VERSION "9.0.0")
-set(${PROJECT_PREFIX}_JUCE_SHA "f8f8864172464b9adf9eba6101e1f784838d1597")
-set(${PROJECT_PREFIX}_JUCE_SHA256 "0bef95e4d4e6e8e1aaa98dfa9aae7529235152e140a7710525bc38b03f8c93a9")
+# JUCE 9.0.7. SHA = commit of tag 9.0.7 (GitHub API, lightweight tag); SHA256 = of
+# https://github.com/juce-framework/JUCE/archive/<SHA>.tar.gz, computed locally.
+# Change all three values together; never invent or copy hashes. After a bump: read BREAKING_CHANGES.md,
+# rebuild, run all tests and pluginval.
+set(${PROJECT_PREFIX}_JUCE_VERSION "9.0.7")
+set(${PROJECT_PREFIX}_JUCE_SHA "ae9ad0d7bc5f7a96d11c69b23c1560132aadb99a")
+set(${PROJECT_PREFIX}_JUCE_SHA256 "3c9aff1431b167a504db8d1723a535eb6a8179058505eaa619f6043a715a3235")
