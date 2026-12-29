@@ -27,7 +27,9 @@ include(Catch)
 
 add_executable(nisyandan_tests
   test_identity.cpp
-  test_param_smoother.cpp)
+  test_param_smoother.cpp
+  test_svf_design.cpp
+  test_svf_response.cpp)
 target_include_directories(nisyandan_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 find_package(Threads REQUIRED)
 target_link_libraries(nisyandan_tests PRIVATE nisyandan_core Catch2::Catch2WithMain Threads::Threads)
