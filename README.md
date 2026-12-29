@@ -16,7 +16,8 @@ the current target is a no-op). The caller owns the control grid and should smoo
 `g` is steep near 0.49 * fs.
 
 The control-rate LFO `Lfo.h` is in and tested (sine, triangle, saw up/down, square with pulse width, phase offset,
-retrigger; JUCE-free, one value per control tick). Sample-and-hold is reserved, not implemented.
+retrigger, seeded sample-and-hold; JUCE-free, one value per control tick). Sample-and-hold is reproducible from the
+seed and the cycle index. The seed defaults to 0, so give each LFO a distinct one or their sequences are identical.
 
 ## Build and test
 

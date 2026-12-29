@@ -1,13 +1,13 @@
 // Tests for nisyandan::Lfo (spec: openspec/specs/mod-lfo/spec.md). Spec id -> cases:
 //   LFO-1 API, value() const, copies   LFO-2 defaults, lifecycle   LFO-3 rate clamp, control-rate sanitising
 //   LFO-4 drift and grid D             LFO-5 return-then-advance, rate change   LFO-6 shapes
-//   LFO-7 square                       LFO-8 offset   LFO-9 setPhase   LFO-12 block splitting   LFO-13 robustness
-// LFO-10 (hash vectors) and LFO-11 (sample-and-hold, seed) are deferred to the follow-up change mod-lfo-sample-hold,
-// together with the sample-and-hold scenarios of LFO-2, LFO-8, LFO-9, LFO-12 and LFO-13.
+//   LFO-7 square                       LFO-8 offset   LFO-9 setPhase   LFO-10 sample-and-hold hash vectors
+//   LFO-11 sample-and-hold, seed       LFO-12 block splitting          LFO-13 robustness
+// LFO-10, LFO-11 and the sample-and-hold scenarios come from the delta spec of change mod-lfo-sample-hold.
 // Exact grids (every phase is a dyadic fraction, so == comparisons are legal):
 //   D: control rate 1024 Hz, 4 Hz  -> 256 ticks per cycle, increment 1/256.
 //   C: control rate 100 Hz, requests above 25 Hz (0.25 * rate clamp) -> 4 ticks per cycle, increment 1/4.
-// Expected values come from test-side models (IntPhase, modelShape) that never call Lfo.
+// Expected values come from test-side models (IntPhase, modelShape, SeqModel) that never call Lfo.
 
 #include <nisyandan/Lfo.h>
 
@@ -69,6 +69,37 @@ bool nearEdge(LfoShape s, double p, double w)
 }
 float phase0(LfoShape s) { return s == LfoShape::SawUp ? -1.0f : (s == LfoShape::Sine || s == LfoShape::Triangle ? 0.0f : 1.0f); }
 
+// SplitMix64 (Steele, Lea, Flood 2014): mix, sequential generator (state += gamma, then mix) and counter form.
+constexpr std::uint64_t kGamma = 0x9E3779B97F4A7C15ull;
+std::uint64_t mix(std::uint64_t z)
+{
+    z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ull;
+    z = (z ^ (z >> 27)) * 0x94D049BB133111EBull;
+    return z ^ (z >> 31);
+}
+struct SeqModel {
+    std::uint64_t state;
+    std::uint64_t next() { return mix(state += kGamma); }
+};
+std::uint64_t modelHash(std::uint64_t seed, std::uint64_t k) { return mix(seed + (k + 1) * kGamma); }
+float toSample(std::uint64_t h) { return static_cast<float>(std::ldexp(static_cast<double>(h >> 40), -23) - 1.0); }
+float modelSh(std::uint64_t seed, std::uint64_t k) { return toSample(modelHash(seed, k)); }
+
+// Known answers, [seed][k]. Only seed 0, k = 0 was matched to the published SplitMix64 reference. The other hashes
+// (and the doubles) were computed with an independent Python implementation of the same algorithm; no JDK was
+// available to check them against java.util.SplittableRandom. Never regenerate them from Lfo or from the model.
+constexpr std::uint64_t kSeeds[3] = {0, 1, 0x123456789ABCDEF0ull};
+constexpr std::uint64_t kHash[3][5] = {
+    {0xe220a8397b1dcdafull, 0x6e789e6aa1b965f4ull, 0x06c45d188009454full, 0xf88bb8a8724c81ecull,
+     0x1b39896a51a8749bull},
+    {0x910a2dec89025cc1ull, 0xbeeb8da1658eec67ull, 0xf893a2eefb32555eull, 0x71c18690ee42c90bull,
+     0x71bb54d8d101b5b9ull},
+    {0x161922c645ce50e8ull, 0xad760cafa1697b60ull, 0x3501ff44902ca50dull, 0x417cb9a826d831dfull,
+     0x99af6f9b0c4476b6ull}};
+constexpr double kValue[3][3] = {{0.7666215896606445, -0.13694405555725098, -0.9471324682235718},
+                                 {0.13312304019927979, 0.49156343936920166, 0.9420053958892822},
+                                 {-0.8273580074310303, 0.3551650047302246, -0.5858765840530396}};
+
 // ---- Helpers ----
 Lfo makeLfo(double cr, double rate, LfoShape s, double offset = 0.0, double width = 0.5)
 {
@@ -88,6 +119,12 @@ bool sameBits(const std::vector<float>& a, const std::vector<float>& b)
 bool legal(float v) { return std::isfinite(v) && v >= -1.0f && v <= 1.0f; }
 bool sane(const Lfo& l) { return l.phase() >= 0.0 && l.phase() < 1.0; }
 double pos(const Lfo& l) { return static_cast<double>(l.cycle()) + l.phase(); }
+Lfo makeSh(double cr, double rate, std::uint64_t seed, double offset = 0.0)
+{
+    Lfo l = makeLfo(cr, rate, LfoShape::SampleAndHold, offset);
+    l.setSeed(seed);
+    return l;
+}
 
 struct Ev {
     std::size_t at;
@@ -300,25 +337,6 @@ TEST_CASE("LFO-2 Default rate is 1 Hz after prepare without setRateHz", "[lfo][L
     REQUIRE(std::fabs(pos(m) - 1.0) < 1e-9); // 1 Hz at 100 Hz: 0.01 per tick
 }
 
-// Pins the Reserved section only. mod-lfo-sample-hold replaces or removes this test when S&H lands.
-TEST_CASE("LFO-2 Reserved SampleAndHold evaluates as Sine", "[lfo][LFO-2]")
-{
-    for (const double cr : {1500.0, 1024.0}) {
-        for (const double rate : {0.5, 3.0, 7.3, 50.0}) {
-            for (const double off : {0.0, 0.25, -0.3}) {
-                Lfo sh = makeLfo(cr, rate, LfoShape::SampleAndHold, off);
-                sh.setSeed(5);
-                Lfo sine = makeLfo(cr, rate, LfoShape::Sine, off);
-                const auto a = run(sh, 3000, 0);
-                const auto b = run(sine, 3000, 0);
-                REQUIRE(sameBits(a, b));
-                REQUIRE(std::count(b.begin(), b.end(), 0.0f) < 3000); // non-vacuity: not an all-zero output
-                REQUIRE(*std::max_element(b.begin(), b.end()) > 0.5f);
-            }
-        }
-    }
-}
-
 TEST_CASE("LFO-6 Phase-0 values per shape", "[lfo][LFO-6]")
 {
     for (const LfoShape s : kContinuous) {
@@ -474,6 +492,9 @@ TEST_CASE("LFO-8 Phase offset at evaluation", "[lfo][LFO-8]")
             l.setPhaseOffset(k * kEps53);
             REQUIRE(l.value() == -1.0f); // effective phase 0, never +1
             REQUIRE(sameBits(l.phase(), 1.0 - kEps53));
+            l.setShape(LfoShape::SampleAndHold);
+            REQUIRE(l.value() == modelSh(0, 1)); // effective cycle is cycle + 1
+            REQUIRE(l.cycle() == 0);
         }
     }
 }
@@ -752,11 +773,12 @@ TEST_CASE("LFO-13 Robustness input matrix", "[lfo][LFO-13]")
     const std::vector<Bad> all = badInputs();
     // 8 rate + 10 prepare + 7 offset + 7 width + 6 phase + 2 shape + 4 seed, as listed in badInputs().
     REQUIRE(all.size() == 8 + 10 + 7 + 7 + 6 + 2 + 4);
-    // Shapes 0..4 are the implemented ones; SampleAndHold (5) is left out because it evaluates as Sine in this change
-    // (reserved; its robustness is added with mod-lfo-sample-hold). 99 and -1 are unknown shapes.
-    for (const int shape : {0, 1, 2, 3, 4, 99, -1}) {
+    // Shapes 0..5 are the six defined ones; 99 and -1 are unknown shapes.
+    for (const int shape : {0, 1, 2, 3, 4, 5, 99, -1}) {
         Lfo base;
         base.setShape(static_cast<LfoShape>(shape));
+        if (shape == 5)
+            REQUIRE(base.value() == modelSh(0, 0)); // the sweep really runs sample-and-hold
         REQUIRE(survives(base, {})); // non-vacuity: the sweep checks real outputs
         std::size_t failed = 0;
         for (const Bad& b : all)
@@ -857,5 +879,344 @@ TEST_CASE("LFO-4 Other rates and control rates", "[lfo][LFO-4]")
             REQUIRE(badGaps == 0);
             REQUIRE(wraps >= static_cast<std::size_t>(0.99 * 1e6 * r / cr)); // non-vacuity: the cycles were counted
         }
+    }
+}
+
+namespace {
+// Ticks of a copy of `l` that miss sample-and-hold on the integer phase model: k is the whole part of num / d.
+// skipEdges drops the ticks exactly on a wrap, which an inexact increment may move by one tick.
+std::size_t shMismatches(Lfo l, const IntPhase& ip, std::uint64_t seed, std::size_t n, bool skipEdges = false)
+{
+    std::size_t bad = 0;
+    for (std::size_t i = 0; i < n; ++i) {
+        const float v = l.tick();
+        if (skipEdges && ip.num(i) % ip.d == 0)
+            continue;
+        bad += sameBits(v, modelSh(seed, ip.num(i) / ip.d)) ? 0 : 1;
+    }
+    return bad;
+}
+// The value read after 0, 1, ..., n - 1 retriggers: one per cycle index.
+std::vector<float> perCycle(std::uint64_t seed, std::size_t n)
+{
+    Lfo l = makeSh(1024.0, 4.0, seed);
+    std::vector<float> out;
+    for (std::size_t k = 0; k < n; ++k) {
+        out.push_back(l.value());
+        l.retrigger();
+    }
+    return out;
+}
+} // namespace
+
+TEST_CASE("LFO-10 Model matches the vectors", "[lfo][LFO-10]")
+{
+    for (std::size_t s = 0; s < 3; ++s) {
+        SeqModel seq{kSeeds[s]};
+        for (std::size_t k = 0; k < 5; ++k) {
+            REQUIRE(seq.next() == kHash[s][k]);
+            REQUIRE(modelHash(kSeeds[s], k) == kHash[s][k]);
+        }
+        for (std::size_t k = 0; k < 3; ++k)
+            REQUIRE(toSample(kHash[s][k]) == static_cast<float>(kValue[s][k]));
+        SeqModel all{kSeeds[s]};
+        std::size_t wrong = 0;
+        for (std::uint64_t k = 0; k <= 1000; ++k)
+            wrong += all.next() == modelHash(kSeeds[s], k) ? 0 : 1;
+        REQUIRE(wrong == 0);
+    }
+}
+
+TEST_CASE("LFO-10 Lfo outputs equal the vectors", "[lfo][LFO-10]")
+{
+    for (std::size_t s = 0; s < 3; ++s) {
+        Lfo l;
+        l.setShape(LfoShape::SampleAndHold);
+        l.setSeed(kSeeds[s]);
+        l.reset();
+        for (std::size_t k = 0; k < 5; ++k) {
+            INFO("seed index " << s << ", k " << k);
+            REQUIRE(sameBits(l.value(), toSample(kHash[s][k])));
+            if (k < 3)
+                REQUIRE(sameBits(l.value(), static_cast<float>(kValue[s][k])));
+            l.retrigger();
+        }
+    }
+}
+
+TEST_CASE("LFO-10 Vectors through the wrap", "[lfo][LFO-10]")
+{
+    Lfo l = makeSh(1024.0, 4.0, 0);
+    const auto v = run(l, 5 * 256, 0);
+    for (std::size_t k = 0; k < 5; ++k)
+        REQUIRE(sameBits(v[256 * k], toSample(kHash[0][k])));
+}
+
+TEST_CASE("LFO-10 Default seed", "[lfo][LFO-10]")
+{
+    Lfo l;
+    l.setShape(LfoShape::SampleAndHold);
+    REQUIRE(l.value() == static_cast<float>(0.7666215896606445));
+}
+
+TEST_CASE("LFO-10 Extreme seeds and range", "[lfo][LFO-10]")
+{
+    for (const std::uint64_t seed : {~std::uint64_t{0}, std::uint64_t{1} << 63}) {
+        const Lfo l = makeSh(100.0, 26.0, seed); // grid C: 4 ticks per cycle
+        REQUIRE(shMismatches(l, IntPhase{1, 4}, seed, 4 * 1001) == 0);
+        Lfo r = l;
+        const auto v = run(r, 4 * 1001, 0);
+        REQUIRE(std::all_of(v.begin(), v.end(), legal));
+    }
+}
+
+TEST_CASE("LFO-11 Constant within a cycle", "[lfo][LFO-11]")
+{
+    Lfo l = makeSh(1024.0, 4.0, 0);
+    REQUIRE(shMismatches(l, IntPhase{4, 1024}, 0, 20 * 256) == 0);
+    const auto v = run(l, 20 * 256, 0);
+    std::size_t wrong = 0;
+    for (std::size_t i = 1; i < v.size(); ++i)
+        wrong += sameBits(v[i], v[i - 1]) == (i % 256 != 0) ? 0 : 1; // changes at every 256 * c and nowhere else
+    REQUIRE(wrong == 0);
+}
+
+TEST_CASE("LFO-11 Deterministic per seed", "[lfo][LFO-11]")
+{
+    Lfo a = makeSh(1024.0, 4.0, 42), b = a;
+    REQUIRE(shMismatches(a, IntPhase{4, 1024}, 42, 10000) == 0);
+    const auto first = run(a, 10000, 0);
+    REQUIRE(sameBits(run(b, 10000, 64), first));
+    a.reset();
+    b.reset();
+    REQUIRE(sameBits(run(a, 10000, 0), first));
+    REQUIRE(sameBits(run(b, 10000, 7), first));
+}
+
+TEST_CASE("LFO-11 Tested seeds differ", "[lfo][LFO-11]")
+{
+    const auto a = perCycle(kSeeds[0], 64), b = perCycle(kSeeds[1], 64), c = perCycle(kSeeds[2], 64);
+    for (std::size_t k = 0; k < 5; ++k) {
+        REQUIRE(a[k] != b[k]);
+        REQUIRE(a[k] != c[k]);
+        REQUIRE(b[k] != c[k]);
+    }
+    std::size_t differ = 0;
+    for (std::size_t k = 0; k < 64; ++k)
+        differ += a[k] != b[k] ? 1 : 0;
+    REQUIRE(differ >= 62);
+}
+
+TEST_CASE("LFO-11 Distribution", "[lfo][LFO-11]")
+{
+    constexpr std::size_t kCycles = 100000;
+    for (const std::uint64_t seed : kSeeds) {
+        Lfo l = makeSh(100.0, 26.0, seed); // grid C
+        double sum = 0.0, squares = 0.0;
+        bool inRange = true;
+        for (std::size_t i = 0; i < 4 * kCycles; ++i) {
+            const float v = l.tick();
+            if (i % 4 != 0)
+                continue;
+            inRange = inRange && legal(v);
+            sum += v;
+            squares += static_cast<double>(v) * v;
+        }
+        const double mean = sum / kCycles;
+        const double deviation = std::sqrt(squares / kCycles - mean * mean);
+        INFO("seed " << seed << " mean " << mean << " deviation " << deviation);
+        REQUIRE(std::fabs(mean) <= 0.01);
+        REQUIRE(deviation >= 0.55);
+        REQUIRE(deviation <= 0.60);
+        REQUIRE(inRange);
+    }
+}
+
+TEST_CASE("LFO-11 Seed change keeps position", "[lfo][LFO-11]")
+{
+    Lfo l = makeSh(1024.0, 4.0, 0);
+    run(l, 5 * 256 + 179, 0);
+    l.setSeed(1);
+    REQUIRE(l.phase() == 179.0 / 256.0);
+    REQUIRE(l.cycle() == 5);
+    REQUIRE(sameBits(l.value(), modelSh(1, 5)));
+    REQUIRE(sameBits(l.tick(), modelSh(1, 5)));
+}
+
+TEST_CASE("LFO-11 Seed change mid-hold", "[lfo][LFO-11]")
+{
+    Lfo l = makeSh(1024.0, 4.0, 0);
+    run(l, 100, 0);
+    l.setSeed(1);
+    const auto v = run(l, 156 + 256, 0);
+    REQUIRE(std::count(v.begin(), v.begin() + 156, modelSh(1, 0)) == 156);
+    REQUIRE(std::count(v.begin() + 156, v.end(), modelSh(1, 1)) == 256);
+}
+
+TEST_CASE("LFO-11 Shape switch keeps the held value", "[lfo][LFO-11]")
+{
+    Lfo l = makeSh(1024.0, 4.0, 0);
+    run(l, 4 * 256 + 100, 0);
+    const float held = l.value();
+    REQUIRE(sameBits(held, modelSh(0, 4)));
+    l.setShape(LfoShape::Sine);
+    l.setShape(LfoShape::SampleAndHold);
+    REQUIRE(l.phase() == 100.0 / 256.0);
+    REQUIRE(l.cycle() == 4);
+    REQUIRE(sameBits(l.value(), held));
+}
+
+TEST_CASE("LFO-11 Seeds one increment apart give the sequence shifted by one cycle", "[lfo][LFO-11]")
+{
+    const auto base = perCycle(kSeeds[2], 65), shifted = perCycle(kSeeds[2] + kGamma, 64);
+    std::size_t wrong = 0;
+    for (std::size_t k = 0; k < 64; ++k)
+        wrong += sameBits(shifted[k], base[k + 1]) && sameBits(shifted[k], modelSh(kSeeds[2], k + 1)) ? 0 : 1;
+    REQUIRE(wrong == 0);
+}
+
+TEST_CASE("LFO-2 S&H replays after reset and prepare and keeps the seed", "[lfo][LFO-2]")
+{
+    const Lfo fresh = makeSh(1500.0, 50.0, 7); // 30 ticks per cycle
+    REQUIRE(shMismatches(fresh, IntPhase{1, 30}, 7, 5000, true) == 0);
+    Lfo ref = fresh;
+    const auto expect = run(ref, 5000, 0);
+    Lfo a = fresh, b = fresh;
+    run(a, 5000, 0);
+    run(b, 5000, 0);
+    a.reset();
+    b.prepare(1500.0);
+    REQUIRE(sameBits(run(a, 5000, 0), expect));
+    REQUIRE(sameBits(run(b, 5000, 0), expect));
+}
+
+TEST_CASE("LFO-2 Retrigger moves to the next S&H value", "[lfo][LFO-2]")
+{
+    Lfo l = makeSh(1024.0, 4.0, 0);
+    l.reset();
+    float v[3] = {};
+    for (std::uint64_t k = 0; k < 3; ++k) {
+        REQUIRE(l.cycle() == k);
+        v[k] = l.value();
+        REQUIRE(sameBits(v[k], modelSh(0, k)));
+        l.retrigger();
+    }
+    REQUIRE(v[0] != v[1]);
+    REQUIRE(v[0] != v[2]);
+    REQUIRE(v[1] != v[2]);
+}
+
+TEST_CASE("LFO-2 Retrigger with offset repeats once", "[lfo][LFO-2]")
+{
+    Lfo l = makeSh(1024.0, 4.0, 0, 0.5);
+    l.retrigger();
+    l.retrigger();
+    l.setPhase(0.6); // cycle 2, already output as index 3
+    const float before = l.value();
+    REQUIRE(sameBits(before, modelSh(0, 3)));
+    l.retrigger();
+    REQUIRE(l.cycle() == 3);
+    REQUIRE(sameBits(l.value(), before));
+    double changedAt = -1.0;
+    for (int i = 0; i < 256 && changedAt < 0.0; ++i) {
+        const double ph = l.phase();
+        if (!sameBits(l.tick(), before))
+            changedAt = ph;
+    }
+    REQUIRE(changedAt == 0.5);
+}
+
+TEST_CASE("LFO-2 Retrigger skips an unheard value", "[lfo][LFO-2]")
+{
+    Lfo l = makeSh(100.0, 26.0, 0); // grid C
+    const auto heard = run(l, 4, 0);
+    REQUIRE(l.cycle() == 1);
+    REQUIRE(l.phase() == 0.0);
+    l.retrigger();
+    REQUIRE(sameBits(l.tick(), modelSh(0, 2)));
+    REQUIRE(std::count(heard.begin(), heard.end(), modelSh(0, 0)) == 4); // index 1 was never returned
+}
+
+TEST_CASE("LFO-8 Offset steps S&H", "[lfo][LFO-8]")
+{
+    const Lfo l = makeSh(1024.0, 4.0, 0, 0.25);
+    REQUIRE(shMismatches(l, IntPhase{4, 1024, 256}, 0, 768) == 0);
+    Lfo r = l;
+    const auto v = run(r, 768, 0);
+    const std::size_t first[] = {0, 192, 448, 704, 768};
+    for (std::size_t k = 0; k < 4; ++k)
+        REQUIRE(std::count(v.begin() + static_cast<std::ptrdiff_t>(first[k]),
+                           v.begin() + static_cast<std::ptrdiff_t>(first[k + 1]), modelSh(0, k)) ==
+                static_cast<std::ptrdiff_t>(first[k + 1] - first[k]));
+}
+
+TEST_CASE("LFO-9 S&H value follows the cycle, not the phase", "[lfo][LFO-9]")
+{
+    Lfo l = makeSh(1024.0, 4.0, 0);
+    for (int i = 0; i < 3; ++i)
+        l.retrigger();
+    for (const double p : {0.9, 0.1}) {
+        l.setPhase(p);
+        REQUIRE(l.cycle() == 3);
+        REQUIRE(sameBits(l.value(), modelSh(0, 3)));
+    }
+}
+
+TEST_CASE("LFO-1 S&H value() is const and equals the next tick; copies continue identically", "[lfo][LFO-1]")
+{
+    Lfo l = makeSh(1500.0, 7.3, 5, 0.2);
+    REQUIRE(shMismatches(l, IntPhase{73, 15000, 3000}, 5, 5000, true) == 0); // model first
+    run(l, 137, 0);
+    const double ph = l.phase();
+    const std::uint64_t cy = l.cycle();
+    const float a = l.value(), b = l.value(), c = l.value();
+    REQUIRE(sameBits(a, modelSh(5, 0))); // (137 * 73 + 3000) / 15000 = 0
+    REQUIRE(sameBits(a, b));
+    REQUIRE(sameBits(b, c));
+    REQUIRE(sameBits(l.phase(), ph));
+    REQUIRE(l.cycle() == cy);
+    REQUIRE(sameBits(a, l.tick()));
+    Lfo copy = l;
+    REQUIRE(sameBits(run(l, 1000, 0), run(copy, 1000, 0)));
+}
+
+TEST_CASE("LFO-12 S&H block-size independence", "[lfo][LFO-12]")
+{
+    for (const double cr : {1500.0, 44100.0 / 32.0, 1024.0}) {
+        for (const bool withEvents : {false, true}) {
+            const std::vector<Ev> none;
+            const std::vector<Ev>& evs = withEvents ? kEvents : none;
+            const Lfo start = makeSh(cr, 7.3, 77, 0.37);
+            // Anchor each tick to the model at the effective cycle of the state it was read from.
+            Lfo ref = start;
+            std::vector<float> expect;
+            std::size_t wrong = 0;
+            for (std::size_t t = 0; t < 5000; ++t) {
+                for (const Ev& e : evs)
+                    if (e.at == t)
+                        e.fn(ref);
+                const std::uint64_t k = ref.cycle() + (ref.phase() + 0.37 >= 1.0 ? 1 : 0);
+                expect.push_back(ref.tick());
+                wrong += sameBits(expect.back(), modelSh(77, k)) ? 0 : 1;
+            }
+            REQUIRE(wrong == 0);
+            for (const std::size_t chunk : {1, 7, 64, 512}) {
+                Lfo l = start;
+                REQUIRE(sameBits(run(l, 5000, chunk, evs), expect));
+                REQUIRE(sameBits(l.phase(), ref.phase()));
+                REQUIRE(l.cycle() == ref.cycle());
+            }
+        }
+    }
+    SECTION("process equals repeated tick")
+    {
+        Lfo a = makeSh(1500.0, 7.3, 77, 0.37);
+        run(a, 321, 0);
+        Lfo b = a;
+        std::vector<float> buf(1000);
+        a.process(buf.data(), 1000);
+        REQUIRE(sameBits(buf, run(b, 1000, 0)));
+        REQUIRE(sameBits(a.phase(), b.phase()));
+        REQUIRE(a.cycle() == b.cycle());
     }
 }

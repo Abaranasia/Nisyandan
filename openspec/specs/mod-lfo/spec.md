@@ -2,11 +2,11 @@
 
 Capability: `mod-lfo`. Namespace `nisyandan`, header-only `Source/core/include/nisyandan/Lfo.h`, types `Lfo` and `LfoShape`. Keywords MUST, MUST NOT, SHOULD, MAY are used as in RFC 2119. Requirement ids are `LFO-n`.
 
-**Scope:** this capability ships five shapes and no sample-and-hold (S&H) and no seed behaviour. S&H and the seed are specified by the follow-up change `mod-lfo-sample-hold` (not yet proposed; seed draft in `openspec/changes/mod-lfo-sample-hold/`). The ids LFO-10 and LFO-11 are reserved for it. See "Reserved / deferred".
+**Scope:** six shapes, including sample-and-hold and its seed.
 
 ## Purpose
 
-Real-time-safe, JUCE-free, deterministic control-rate LFO. It produces one bipolar value in [-1, 1] per control tick for five shapes (sine, triangle, saw up, saw down, square with pulse width); a sixth enumerator, `SampleAndHold`, is reserved (see "Reserved / deferred"). The caller owns the control grid and calls `tick()` or `process()` once per control cell. The output is a pure function of `(phase, settings)`; state is a `double` phase in [0, 1) plus a `uint64_t` cycle counter.
+Real-time-safe, JUCE-free, deterministic control-rate LFO. It produces one bipolar value in [-1, 1] per control tick for six shapes (sine, triangle, saw up, saw down, square with pulse width, sample-and-hold). The caller owns the control grid and calls `tick()` or `process()` once per control cell. The output is a pure function of `(phase, cycle, settings)`; state is a `double` phase in [0, 1) plus a `uint64_t` cycle counter.
 
 No third-party code.
 
@@ -14,7 +14,10 @@ No third-party code.
 
 - Control rate `cr` is the tick rate in Hz given to `prepare`. Rate `r` is in Hz. Increment `inc = r_eff / cr`, where `r_eff` is the clamped rate of LFO-3.
 - "Stored phase" `phase()` and "cycle" `cycle()` are the accumulator state. "Unwrapped position" is `cycle() + phase()`.
-- "Effective phase" `p` is the phase a shape is evaluated at: `p = phase + offset'`, minus 1 if that sum is `>= 1`, where `offset'` is the offset wrapped into [0, 1) (LFO-8). With offset 0, `p = phase`. (The "effective cycle", `cycle + 1` when that sum was `>= 1`, only matters for S&H and is defined by `mod-lfo-sample-hold`; it is not observable in this capability.)
+- "Effective phase" `p` is the phase a shape is evaluated at: `p = phase + offset'`, minus 1 if that sum is `>= 1`, where `offset'` is the offset wrapped into [0, 1) (LFO-8). With offset 0, `p = phase`.
+- Effective cycle `k`: `cycle + 1` (modulo 2^64) if `phase + offset'` was `>= 1`, else `cycle`. With offset 0, `k = cycle`.
+- "Periodic shapes": `Sine`, `Triangle`, `SawUp`, `SawDown`, `Square`. "Six shapes": these plus `SampleAndHold` (S&H).
+- S&H is compared exactly, against the sequential SplitMix64 model of LFO-10 (Steele, Lea, Flood, "Fast Splittable Pseudorandom Number Generators", 2014; no third-party code).
 - "Tick `n`" is the `n`-th call to `tick()` (0-based) after the last `reset()`, `prepare()` or `retrigger()`; the value it returns is the value at the state before that call (LFO-5).
 - Dyadic grid `D`: `cr` = 1024, rate 4 Hz, so `inc` = 2^-8 exactly and a cycle is exactly 256 ticks. Every multiple of 2^-8 below 1 is exactly representable and every sum on this grid is exact in `double`. Clamp grid `C`: `cr` = 100, so the maximum rate is 25 Hz and `inc` = 0.25 exactly (4 ticks per cycle).
 - Independent model: test code that MUST NOT call `Lfo`. For sine it uses `sinl(2*pi*p)`; for periodic shapes it takes `p` from an integer-based position (for example `n * numerator / denominator`, the `IntPhase` model) with shapes written in a different form from the header.
@@ -28,7 +31,7 @@ No third-party code.
 
 ### Requirement: LFO-1 API, purity and build constraints
 
-`Lfo` MUST provide `prepare(double controlRate)`, `setRateHz(double)`, `setShape(LfoShape)`, `setPulseWidth(double)`, `setPhaseOffset(double)`, `setPhase(double)`, `setSeed(std::uint64_t)` (reserved, see "Reserved / deferred"), `retrigger()`, `reset()`, `float tick()`, `process(float* out, int n)`, `float value() const`, and read-only inspection accessors `double phase() const` and `std::uint64_t cycle() const`. `LfoShape` MUST be an enum with underlying type `int` and the six enumerators `Sine = 0`, `Triangle = 1`, `SawUp = 2`, `SawDown = 3`, `Square = 4`, `SampleAndHold = 5`; the values are permanent (append only). All public members MUST be `noexcept`. `Lfo` MUST own no heap memory (trivially copyable), MUST NOT allocate, lock, log or throw, and MUST NOT depend on JUCE. It MUST compile under `/W4 /WX`; `core_links_no_juce` MUST still pass. Setters MUST NOT evaluate or emit a value and MUST NOT call `tick`.
+`Lfo` MUST provide `prepare(double controlRate)`, `setRateHz(double)`, `setShape(LfoShape)`, `setPulseWidth(double)`, `setPhaseOffset(double)`, `setPhase(double)`, `setSeed(std::uint64_t)`, `retrigger()`, `reset()`, `float tick()`, `process(float* out, int n)`, `float value() const`, and read-only inspection accessors `double phase() const` and `std::uint64_t cycle() const`. `LfoShape` MUST be an enum with underlying type `int` and the six enumerators `Sine = 0`, `Triangle = 1`, `SawUp = 2`, `SawDown = 3`, `Square = 4`, `SampleAndHold = 5`; the values are permanent (append only). All public members MUST be `noexcept`. `Lfo` MUST own no heap memory (trivially copyable), MUST NOT allocate, lock, log or throw, and MUST NOT depend on JUCE. It MUST compile under `/W4 /WX`; `core_links_no_juce` MUST still pass. Setters MUST NOT evaluate or emit a value and MUST NOT call `tick`.
 
 `value()` MUST return, without changing any state, exactly the value the next `tick()` would return (bit-exact). `phase()` MUST be in [0, 1) at all times and `phase()` and `cycle()` MUST report the accumulator state before any offset is applied.
 
@@ -43,12 +46,12 @@ No third-party code.
 - Then `core_links_no_juce` passes
 
 #### Scenario: value() is const and equal to the next tick
-- Given an `Lfo` of each of the five implemented shapes after 137 ticks at `cr` 1500, rate 7.3 Hz, offset 0.2, seed 5
+- Given an `Lfo` of each of the six shapes after 137 ticks at `cr` 1500, rate 7.3 Hz, offset 0.2, seed 5
 - When `value()` is called three times, then `tick()` once
 - Then the three `value()` results and the `tick()` result are bit-exact equal, and `phase()` and `cycle()` read through the three `value()` calls are unchanged
 
 #### Scenario: Copy continues identically
-- Given an `Lfo` mid-run (any implemented shape) and a copy of it
+- Given an `Lfo` mid-run (any of the six shapes) and a copy of it
 - When both produce 1000 further ticks
 - Then the outputs are bit-exact
 
@@ -57,10 +60,10 @@ No third-party code.
 A default-constructed `Lfo` MUST behave as if `prepare(1500.0)` had been called with these settings: rate 1 Hz, shape `Sine`, pulse width 0.5, phase offset 0, seed 0, phase 0, cycle 0. Its first `tick()` MUST return exactly `0.0f`.
 
 - `prepare(controlRate)` MUST set the control rate (sanitised per LFO-3), re-apply the clamp to the stored requested rate (LFO-3), perform `reset()`, and keep rate, shape, pulse width, offset and seed.
-- `reset()` MUST set phase 0 and cycle 0 and keep all settings.
-- `retrigger()` MUST set phase 0 and advance the cycle by one (modulo 2^64, a well-defined unsigned wrap), keep all settings. The next tick after `retrigger()` returns the phase-0 value (with offset 0), with `cycle()` equal to `c + 1`, where `c` was `cycle()` before the call.
+- `reset()` MUST set phase 0 and cycle 0 and keep all settings; the S&H sequence replays from cycle 0.
+- `retrigger()` MUST set phase 0 and advance the cycle by one (modulo 2^64, a well-defined unsigned wrap), keep all settings. The next tick after `retrigger()` returns the phase-0 value (with offset 0), with `cycle()` equal to `c + 1`, where `c` was `cycle()` before the call. For S&H this moves to the next cycle's value instead of replaying. With an offset that had already advanced `k`, the value repeats once; right after a tick that completed a cycle, one never-returned index is skipped.
 - `setPhase`, `setSeed`, `setRateHz`, `setShape`, `setPulseWidth`, `setPhaseOffset` MUST NOT change settings other than their own, and only `setPhase` MUST change the phase; none changes the cycle.
-- The first tick after `reset()`, `prepare()`, `retrigger()` or `setPhase(p)` MUST return the shape evaluated at that state (return-then-advance, LFO-5): with offset 0, the phase-0 value of the table in LFO-6 and LFO-7 for the first three calls, and the value at wrapped `p` for `setPhase`.
+- The first tick after `reset()`, `prepare()`, `retrigger()` or `setPhase(p)` MUST return the shape evaluated at that state (return-then-advance, LFO-5): with offset 0, the value given by LFO-6, LFO-7 and LFO-10 at phase 0 for the first three calls, and at wrapped `p` for `setPhase`.
 
 #### Scenario: Defaults
 - Given a fresh `Lfo`
@@ -83,7 +86,7 @@ A default-constructed `Lfo` MUST behave as if `prepare(1500.0)` had been called 
 - Then `phase()` is `0.0`, `cycle()` is `0`, and the ticks equal those of the fresh `Lfo` above, bit-exactly
 
 #### Scenario: Retrigger on continuous shapes
-- Given each implemented shape on grid D at cycle 1, phase 102/256 (358 ticks)
+- Given each periodic shape on grid D at cycle 1, phase 102/256 (358 ticks)
 - When `retrigger()` is called
 - Then `phase()` is `0.0`, `cycle()` is 2 (increased by one), and the next tick returns the phase-0 value of the shape
 
@@ -96,6 +99,26 @@ A default-constructed `Lfo` MUST behave as if `prepare(1500.0)` had been called 
 - Given a running `Lfo`
 - When `process(nullptr, 64)`, `process(buf, 0)` and `process(buf, -1)` are called
 - Then `buf` is unmodified, and `phase()` and `cycle()` are bit-exact unchanged, so later ticks equal a run without those calls
+
+#### Scenario: S&H replays and keeps the seed
+- Given S&H seed 7, `cr` 1500, rate 50 Hz, run 5000 ticks, then `reset()` or `prepare(1500.0)`
+- When 5000 ticks are produced
+- Then they equal the first 5000 ticks of a fresh `Lfo` with the same settings, bit-exactly
+
+#### Scenario: Retrigger moves to the next S&H value
+- Given S&H seed 0, offset 0, `reset()`
+- When `value()` is read, then after each of two `retrigger()` calls
+- Then cycles are 0, 1, 2 and values are `(float)v(0, k)`, pairwise different
+
+#### Scenario: Retrigger with offset repeats once
+- Given S&H, offset 0.5, stored phase 0.6 at cycle `c`
+- When `value()` is read before and after `retrigger()`
+- Then the two are equal, and the next value change is at stored phase 0.5
+
+#### Scenario: Retrigger skips an unheard value
+- Given S&H seed 0, grid C, after 4 ticks (cycle 1, phase 0)
+- When `retrigger()` is called
+- Then the next tick returns `(float)v(0, 2)`; `v(0, 1)` was never returned
 
 ### Requirement: LFO-3 Rate and control-rate sanitising
 
@@ -151,7 +174,7 @@ The drift bound (<= 1e-9 cycle) is the authoritative accuracy requirement. Where
 
 ### Requirement: LFO-5 Tick order and rate changes
 
-`tick()` MUST return the value at the state before the call and then advance the phase (return, then advance). `setRateHz` MUST change only the increment: it MUST NOT change phase or cycle, and a rate set before tick `k` MUST take effect in the advance performed by tick `k`, so it first affects the value of tick `k + 1`. `setShape`, `setPulseWidth` and `setPhaseOffset` MUST take effect at the next evaluated value (the next `value()` or `tick()`), without moving the phase. `setSeed` has no effect on output (reserved).
+`tick()` MUST return the value at the state before the call and then advance the phase (return, then advance). `setRateHz` MUST change only the increment: it MUST NOT change phase or cycle, and a rate set before tick `k` MUST take effect in the advance performed by tick `k`, so it first affects the value of tick `k + 1`. `setShape`, `setPulseWidth`, `setPhaseOffset` and `setSeed` MUST take effect at the next evaluated value (the next `value()` or `tick()`), without moving the phase.
 
 #### Scenario: Return then advance
 - Given grid D, shape `SawUp`, `reset()`
@@ -232,10 +255,10 @@ The output MUST be finite and within [-1, 1] for all `p` in [0, 1).
 
 ### Requirement: LFO-8 Phase offset at evaluation
 
-The offset MUST be applied at evaluation and MUST NOT change the stored phase or cycle. Its value MUST be wrapped into [0, 1): finite values `o` become `o - floor(o)` with a result of exactly 1.0 mapped to 0; NaN, `+inf` and `-inf` become 0. The effective phase is defined in Conventions.
+The offset MUST be applied at evaluation and MUST NOT change the stored phase or cycle. Its value MUST be wrapped into [0, 1): finite values `o` become `o - floor(o)` with a result of exactly 1.0 mapped to 0; NaN, `+inf` and `-inf` become 0. The effective phase is defined in Conventions. S&H MUST use the effective cycle `k`, so its steps shift with the offset.
 
 #### Scenario: Offset shifts the waveform
-- Given grid D and offsets 0, 0.25, 0.5, 0.75, 0.125, -0.25, 1.25, 5.5 for each implemented shape, 256 ticks
+- Given grid D and offsets 0, 0.25, 0.5, 0.75, 0.125, -0.25, 1.25, 5.5 for each periodic shape, 256 ticks
 - When outputs are compared with the model at `wrap(p_n + offset)`
 - Then continuous shapes are within 1e-6 and `Square` matches exactly
 
@@ -252,7 +275,12 @@ The offset MUST be applied at evaluation and MUST NOT change the stored phase or
 #### Scenario: Offset sum rounding to 1
 - Given stored phase `1 - 2^-53` (via `setPhase`) and offsets that round `phase + offset` to exactly 1.0 (multiples of `2^-53`)
 - When `value()` is read
-- Then the effective phase is 0 (`SawUp` gives exactly `-1.0f`, never +1) and the stored phase is bit-exact unchanged
+- Then the effective phase is 0 (`SawUp` gives exactly `-1.0f`, never +1), S&H uses `k = cycle + 1`, and the stored phase is bit-exact unchanged
+
+#### Scenario: Offset steps S&H
+- Given S&H seed 0, grid D, offset 0.25, 768 ticks
+- When values are compared with the model
+- Then `k` is 0 for ticks 0..191, 1 for 192..447, 2 for 448..703 and 3 for 704..767
 
 ### Requirement: LFO-9 setPhase
 
@@ -269,24 +297,118 @@ The offset MUST be applied at evaluation and MUST NOT change the stored phase or
 - Then `phase()` is bit-exact `1 - 2^-53`, and the output is a legal value in [-1, 1]
 
 #### Scenario: Value at the new phase and cycle kept
-- Given grid D at cycle 1 (300 ticks), each implemented shape, `setPhase(0.9)` then `setPhase(0.3125)`
+- Given grid D at cycle 1 (300 ticks), each periodic shape, `setPhase(0.9)` then `setPhase(0.3125)`
 - When `cycle()` is read and the next two ticks return
 - Then `cycle()` is 1, the first tick equals the model at 0.3125 (1e-6 or exact) and the tick after it is at 0.3125 + 1/256
 
-### Requirement: LFO-10 Reserved (sample-and-hold hash and value mapping)
+#### Scenario: S&H value follows the cycle, not the phase
+- Given S&H seed 0 at cycle 3, offset 0
+- When `setPhase(0.9)` then `setPhase(0.1)` are called
+- Then `cycle()` is 3 and `value()` is `(float)v(0, 3)` after each
 
-Reserved for change `mod-lfo-sample-hold`. This capability specifies nothing under this id. See "Reserved / deferred".
+### Requirement: LFO-10 Sample-and-hold hash and value mapping
 
-### Requirement: LFO-11 Reserved (sample-and-hold behaviour and seed)
+`SampleAndHold` MUST output a value that is a pure function of `(seed, k)`, using the SplitMix64 mix `M` (Steele, Lea, Flood, "Fast Splittable Pseudorandom Number Generators", 2014):
 
-Reserved for change `mod-lfo-sample-hold`. This capability specifies nothing under this id. See "Reserved / deferred".
+```
+M(z): z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9
+      z = (z ^ (z >> 27)) * 0x94D049BB133111EB
+      return z ^ (z >> 31)                              (all modulo 2^64)
+hash(seed, k) = M(seed + (k + 1) * 0x9E3779B97F4A7C15)  (modulo 2^64)
+v(seed, k)    = (double)(hash >> 40) * 2^-23 - 1
+output        = (float) v(seed, k)                      (exact; in [-1, 1 - 2^-23])
+```
+
+`hash(seed, k)` equals output `k` (0-based) of the sequential SplitMix64 generator started from `seed`, which adds `0x9E3779B97F4A7C15` to its state and returns `M(state)`. Any `uint64_t` seed MUST be valid, including 0.
+
+Known-answer vectors. Provenance: only seed 0, `k` = 0 (marked P) was matched to the published SplitMix64 reference. All other hashes are DERIVED with an independent Python implementation of the same algorithm (recorded in the change `README.md`), not matched to a published source. Test code MUST reproduce them with its own sequential model; a mismatch MUST be investigated, not resolved by copying `Lfo` output.
+
+| `k` | seed 0 | seed 1 | seed 0x123456789ABCDEF0 |
+|---|---|---|---|
+| 0 | 0xe220a8397b1dcdaf (P) | 0x910a2dec89025cc1 | 0x161922c645ce50e8 |
+| 1 | 0x6e789e6aa1b965f4 | 0xbeeb8da1658eec67 | 0xad760cafa1697b60 |
+| 2 | 0x06c45d188009454f | 0xf893a2eefb32555e | 0x3501ff44902ca50d |
+| 3 | 0xf88bb8a8724c81ec | 0x71c18690ee42c90b | 0x417cb9a826d831df |
+| 4 | 0x1b39896a51a8749b | 0x71bb54d8d101b5b9 | 0x99af6f9b0c4476b6 |
+
+Doubles `v`, derived from the hashes above:
+
+| seed | k = 0 | k = 1 | k = 2 |
+|---|---|---|---|
+| 0 | 0.7666215896606445 | -0.13694405555725098 | -0.9471324682235718 |
+| 1 | 0.13312304019927979 | 0.49156343936920166 | 0.9420053958892822 |
+| 0x123456789ABCDEF0 | -0.8273580074310303 | 0.3551650047302246 | -0.5858765840530396 |
+
+#### Scenario: Model matches the vectors
+- Given the test-side sequential model for the three seeds
+- When outputs 0..4 and the counter form `hash(seed, k)` are computed
+- Then both equal the table, and the two forms agree for `k` in 0..1000
+
+#### Scenario: Lfo outputs equal the vectors
+- Given S&H, offset 0, each table seed set with `setSeed`, `reset()`
+- When `value()` is read, then after each of four `retrigger()` calls
+- Then the values equal `(float)v(seed, k)` for `k` = 0..4 bit-exactly, and for `k` = 0..2 the literal doubles cast to float
+
+#### Scenario: Vectors through the wrap
+- Given S&H seed 0, grid D, 5 * 256 ticks
+- When ticks 0, 256, 512, 768, 1024 are read
+- Then they equal `(float)v(0, k)` for `k` = 0..4 bit-exactly
+
+#### Scenario: Default seed
+- Given a fresh `Lfo` set to `SampleAndHold`
+- When `value()` is read
+- Then it equals `static_cast<float>(0.7666215896606445)`
+
+#### Scenario: Extreme seeds and range
+- Given seeds `UINT64_MAX` and 0x8000000000000000 on grid C
+- When S&H values for `k` = 0..1000 are produced
+- Then they equal the model bit-exactly (including modulo 2^64 wrap) and lie in [-1, 1]
+
+### Requirement: LFO-11 Sample-and-hold behaviour and seed
+
+S&H MUST hold one value for the entire effective cycle and MUST change value only when the effective cycle changes (or the seed is changed). `setSeed(s)` MUST apply to the next evaluated value, even mid-hold, MUST keep phase and cycle, and MUST NOT otherwise perturb state. Equal seeds and settings MUST give equal sequences. Difference between seeds is required only for the tested seeds of the scenarios below; 24-bit values MAY coincide for other seeds or indices. Seeds differing by a multiple `n` of `0x9E3779B97F4A7C15` (modulo 2^64) give the same sequence shifted by `n`; the header MUST document this. Callers are responsible for giving each `Lfo` a distinct seed.
+
+#### Scenario: Constant within a cycle
+- Given S&H seed 0, grid D, offset 0, 20 cycles
+- When ticks are produced
+- Then the 256 values of each cycle are bit-exact equal and the value changes at every tick `256 * c`, `c` = 1..19
+
+#### Scenario: Deterministic per seed
+- Given two `Lfo` with seed 42 and equal settings, one using `tick`, one `process` in chunks
+- When 10000 ticks are produced, then `reset()` and repeated
+- Then all runs are bit-exact equal
+
+#### Scenario: Tested seeds differ
+- Given seeds 0, 1 and 0x123456789ABCDEF0
+- When values are compared
+- Then for each `k` = 0..4 the three differ pairwise, and seeds 0 and 1 differ in at least 62 of `k` = 0..63
+
+#### Scenario: Seed change keeps position
+- Given S&H seed 0, grid D, after 5 * 256 + 179 ticks
+- When `setSeed(1)` is called
+- Then `phase()` (179/256) and `cycle()` (5) are unchanged, and `value()` and the next tick equal `(float)v(1, 5)`
+
+#### Scenario: Seed change mid-hold
+- Given S&H seed 0 mid-cycle
+- When `setSeed(1)` is called and ticks continue past the wrap
+- Then the rest of the cycle holds the seed 1 value of that cycle, and after the wrap that of the next
+
+#### Scenario: Distribution
+- Given seeds 0, 1 and 0x123456789ABCDEF0, grid C, one sample at each tick `4c`, `c` < 100000
+- When mean and standard deviation are computed
+- Then `|mean| <= 0.01`, deviation is in [0.55, 0.60] and all samples are in [-1, 1]
+
+#### Scenario: Shape switch
+- Given S&H mid-cycle 4
+- When `setShape(Sine)` and then `setShape(SampleAndHold)` are called
+- Then phase and cycle are unchanged and `value()` equals the value before the switch
 
 ### Requirement: LFO-12 Block-size independence
 
 `process(out, n)` MUST write `n` consecutive tick values and advance exactly as `n` calls to `tick()`. For any sequence of setter, `retrigger`, `reset` and `setPhase` calls at the same absolute ticks, the output MUST NOT depend on how the stream is split into `process` and `tick` calls.
 
 #### Scenario: Chunk sizes
-- Given `cr` in {1500, 44100/32, 1024}, each of the five implemented shapes, offset 0.37, pulse width 0.2, 5000 ticks
+- Given `cr` in {1500, 44100/32, 1024}, each of the six shapes, offset 0.37, pulse width 0.2, seed 77, 5000 ticks
 - When produced per tick versus `process` in chunks of 1, 7, 64 and 512 (last chunk short)
 - Then all outputs are bit-exact, and `phase()` and `cycle()` at the end are bit-exact equal
 
@@ -307,7 +429,7 @@ Reserved for change `mod-lfo-sample-hold`. This capability specifies nothing und
 
 ### Requirement: LFO-13 Robustness
 
-For every implemented shape, including an unknown enum value, and every input below, the output of `value()`, `tick()` and `process()` MUST be finite and within [-1, 1], and `phase()` MUST stay in [0, 1). An unknown `LfoShape` value (for example `static_cast<LfoShape>(99)` or `-1`) MUST behave exactly as `Sine`, bit-exact.
+For every one of the six shapes, including an unknown enum value, and every input below, the output of `value()`, `tick()` and `process()` MUST be finite and within [-1, 1], and `phase()` MUST stay in [0, 1). An unknown `LfoShape` value (for example `static_cast<LfoShape>(99)` or `-1`) MUST behave exactly as `Sine`, bit-exact.
 
 | Input | Values |
 |---|---|
@@ -317,15 +439,15 @@ For every implemented shape, including an unknown enum value, and every input be
 | `setPulseWidth` | NaN, `+inf`, `-inf`, -1, 0, 1, 1e308 |
 | `setPhase` | NaN, `+inf`, `-inf`, -1e308, 1e308, -1e-20 |
 | `setShape` | `static_cast<LfoShape>(99)`, `static_cast<LfoShape>(-1)` |
-| `setSeed` | 0, 1, `UINT64_MAX`, 0x8000000000000000 (accepted, no effect on output) |
+| `setSeed` | 0, 1, `UINT64_MAX`, 0x8000000000000000 (affects S&H only) |
 
 #### Scenario: Input matrix
-- Given one `Lfo` per combination of each implemented shape (five shapes plus the unknown values), each single bad input from the table applied in turn, and then all bad inputs together
+- Given one `Lfo` per combination of each shape (six shapes plus the unknown values), each single bad input from the table applied in turn, and then all bad inputs together
 - When `value()` then 2000 ticks via `tick()` and 2000 via `process()` are produced
 - Then every output is finite and in [-1, 1], and `phase()` is in [0, 1) after every call
 
 #### Scenario: Unknown shape acts as sine
-- Given `setShape(static_cast<LfoShape>(99))` and a `Sine` `Lfo` with the same other settings
+- Given `setShape(static_cast<LfoShape>(99))` and a `Sine` `Lfo` with the same other settings and seed
 - When 5000 ticks are produced
 - Then outputs are bit-exact equal
 
@@ -334,19 +456,10 @@ For every implemented shape, including an unknown enum value, and every input be
 - When compared with offset 0, `setPhase(0)` and width 0.5 respectively
 - Then the output sequence is bit-exact equal in each pair
 
-## Reserved / deferred
-
-Sample-and-hold and the seed are NOT part of this capability; they are specified by the follow-up change `mod-lfo-sample-hold`. In this capability:
-
-- `LfoShape::SampleAndHold` (value 5) is a reserved shape. It exists in the enum so the value is permanent, and currently evaluates as `Sine` (the unknown-shape fall-through). Callers MUST NOT rely on that output: it changes when `mod-lfo-sample-hold` lands.
-- `setSeed(std::uint64_t)` stores a seed that has no effect yet. The seed is kept by `reset()` and `prepare()` and is not touched by any other call. It is only meaningful in `mod-lfo-sample-hold`. Seed retention across `reset()` and `prepare()` is unobservable through the public API until `mod-lfo-sample-hold`.
-- The requirement ids LFO-10 and LFO-11 are reserved for `mod-lfo-sample-hold` (hash and value mapping; behaviour and seed). The S&H scenarios that belong under LFO-2, LFO-8, LFO-9, LFO-12 and LFO-13 are not specified here and move with them. The carried-over draft is in `openspec/changes/mod-lfo-sample-hold/specs/mod-lfo/spec.md`.
-- Header-documented S&H consequences of `retrigger()` (it can repeat an S&H value once when an offset has already advanced the effective cycle, and right after a tick that completed a cycle it skips an index that was never heard) have no observable effect while sample-and-hold is reserved.
-
 ## Test files and layout
 
-`tests/test_lfo.cpp`, registered in `tests/CMakeLists.txt`. Catch2 v3.8.1. Run Debug and Release. Tests are named `LFO-n ...`, tagged `[lfo][LFO-n]`, and written before the implementation (Strict TDD). The file header maps spec ids to cases: LFO-1, 2, 3, 4, 5, 6, 7, 8, 9, 12 and 13 are covered; LFO-10 and LFO-11 are deferred to `mod-lfo-sample-hold` together with the S&H scenarios of LFO-2, LFO-8, LFO-9, LFO-12 and LFO-13. Test-side models (`IntPhase`, `modelShape`, long double sine) live in the test file and MUST NOT call `Lfo`. The README status line and core contents list `Lfo` (sample-and-hold stated as reserved); they have no spec scenario.
+`tests/test_lfo.cpp`, registered in `tests/CMakeLists.txt`. Catch2 v3.8.1. Run Debug and Release. Tests are named `LFO-n ...`, tagged `[lfo][LFO-n]`, and written before the implementation (Strict TDD). The file header maps spec ids to cases: LFO-1 through LFO-13 are all covered, including the S&H scenarios. Test-side models (`IntPhase`, `modelShape`, long double sine) live in the test file and MUST NOT call `Lfo`. The README status line and core contents list `Lfo` with all six shapes; they have no spec scenario.
 
 ## Out of scope
 
-Sample-and-hold and the seed (SplitMix64 hash, value mapping, retrigger and seed semantics; specified by `mod-lfo-sample-hold`); smoothed random, fade-in, tempo-sync helpers (including a setter for the cycle counter), polarity and depth (matrix slot); ADSR, modulation matrix, control-grid driver, plugin wiring, parameters and UI; audio-rate LFO and band-limiting; derived-rate or musical-division helpers; delaying values to match the filter ramp (owned by `mod-filter-drive`). A compile-time fast-math guard is a separate chore.
+Automatic seeding; smoothed random, fade-in, tempo-sync helpers (including a setter for the cycle counter), polarity and depth (matrix slot); ADSR, modulation matrix, control-grid driver, plugin wiring, parameters and UI; audio-rate LFO and band-limiting; derived-rate or musical-division helpers; delaying values to match the filter ramp (owned by `mod-filter-drive`). A compile-time fast-math guard is a separate chore.
