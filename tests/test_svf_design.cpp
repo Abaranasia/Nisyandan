@@ -81,6 +81,28 @@ TEST_CASE("clampCutoffHz sub-1Hz and invalid fs", "[svf]")
     CHECK(clampCutoffHz(1000.0, 1.0) == 0.49);
 }
 
+// REQ-3 (F1): rates above 1e9 are invalid and fall back to 48 kHz.
+TEST_CASE("Sample rate above 1e9 is invalid", "[svf]")
+{
+    const double justAbove = std::nextafter(1.0e9, kInf);
+    const SvfCoeffs ref = makeSvfCoeffs(1000.0, 0.5, SvfMode::Notch, 48000.0);
+    for (const double fs : {justAbove, 2.0e9, 1.0e300, 1.0e308, std::numeric_limits<double>::max()}) {
+        CHECK(clampCutoffHz(1000.0, fs) == clampCutoffHz(1000.0, 48000.0));
+        CHECK(clampCutoffHz(30000.0, fs) == clampCutoffHz(30000.0, 48000.0));
+        // Anchor to literals so the equalities cannot hold vacuously.
+        CHECK(clampCutoffHz(1000.0, fs) == 1000.0);
+        CHECK(clampCutoffHz(30000.0, fs) == 0.49 * 48000.0);
+        const SvfCoeffs c = makeSvfCoeffs(1000.0, 0.5, SvfMode::Notch, fs);
+        CHECK(c.g == ref.g);
+        CHECK(c.k == ref.k);
+        CHECK(c.m0 == ref.m0);
+        CHECK(c.m1 == ref.m1);
+        CHECK(c.m2 == ref.m2);
+    }
+    // fs = 1e9 is the largest valid rate.
+    CHECK(clampCutoffHz(1.0e9, 1.0e9) == 0.49 * 1.0e9);
+}
+
 // REQ-4
 TEST_CASE("cutoffHzFromOctaves doubling", "[svf]")
 {
@@ -222,7 +244,8 @@ TEST_CASE("makeSvfCoeffs always finite", "[svf]")
 {
     for (const double fc : {kNaN, kInf, -kInf, -1.0, 0.0, 5.0, 1e9}) {
         for (const double res : {kNaN, -1.0, 0.0, 0.5, 1.0, 9.0}) {
-            for (const double fs : {kNaN, -1.0, 0.0, 1.0, 44100.0, 96000.0, kInf}) {
+            for (const double fs : {kNaN, -1.0, 0.0, 1.0, 44100.0, 96000.0, 1.0e9, std::nextafter(1.0e9, kInf), 1.0e308,
+                                    std::numeric_limits<double>::max(), kInf}) {
                 for (const SvfMode mode : kAllModes) {
                     const SvfCoeffs c = makeSvfCoeffs(fc, res, mode, fs);
                     const bool finite = std::isfinite(c.g) && std::isfinite(c.k) && std::isfinite(c.m0) &&
@@ -236,4 +259,19 @@ TEST_CASE("makeSvfCoeffs always finite", "[svf]")
             }
         }
     }
+}
+
+TEST_CASE("makeSvfCoeffs extreme valid rate", "[svf]")
+{
+    const double fs = 1.0e9;
+    for (const double fc : {5.0, 1.0e9}) {
+        const SvfCoeffs c = makeSvfCoeffs(fc, 0.0, SvfMode::LowPass, fs);
+        const double want = std::tan(kPi * std::min(fc, 0.49 * fs) / fs);
+        CHECK(relNear(c.g, want, 1e-12));
+        CHECK(std::isfinite(c.g));
+        CHECK(c.g > 0.0);
+        CHECK(c.g < 40.0);
+    }
+    CHECK(relNear(makeSvfCoeffs(5.0, 0.0, SvfMode::LowPass, fs).g, std::tan(kPi * 5.0 / 1.0e9), 1e-12));
+    CHECK(relNear(makeSvfCoeffs(1.0e9, 0.0, SvfMode::LowPass, fs).g, std::tan(kPi * 0.49), 1e-12));
 }

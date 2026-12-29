@@ -243,6 +243,12 @@ TEST_CASE("svfResponse invalid arguments", "[svf]")
             CHECK(finite(got));
             CHECK(sameCx(got, svfResponse(c, 1234.5, 48000.0)));
         }
+        // A rate above 1e9 is invalid too (F1) and behaves as 48 kHz.
+        for (const double fs : {std::nextafter(1.0e9, kInf), 2.0e9, 1.0e308, std::numeric_limits<double>::max()}) {
+            for (const double f : {1234.5, 24000.0, 30000.0}) {
+                CHECK(sameCx(svfResponse(c, f, fs), svfResponse(c, f, 48000.0)));
+            }
+        }
         // Invalid or out-of-range frequency: DC below, Nyquist limit above.
         for (const double f : {kNaN, -5.0, -kInf}) {
             const Cx got = svfResponse(c, f, 48000.0);
