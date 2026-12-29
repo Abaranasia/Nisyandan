@@ -240,7 +240,7 @@ Tests MUST be written first (strict TDD): `tests/test_svf_design.cpp` (REQ-1 to 
 
 ## Out of scope
 
-Per-sample processing, stereo and state guards are implemented by the separate `svf-filter` capability (slice 1: constant-coefficient filter, see `openspec/specs/svf-filter/spec.md`). Coefficient ramping is the next change, `svf-filter-ramp`. LFO, envelope, matrix, UI and plugin wiring are also out of scope here. No parameter IDs or saved state change.
+Per-sample processing, stereo and state guards are implemented by the separate `svf-filter` capability (constant coefficients and coefficient ramping via `setTarget`, see `openspec/specs/svf-filter/spec.md`; the ramp landed in change `svf-filter-ramp`, archived). LFO, envelope, matrix, UI and plugin wiring are also out of scope here. No parameter IDs or saved state change.
 
 ## Assumptions made by this spec
 
