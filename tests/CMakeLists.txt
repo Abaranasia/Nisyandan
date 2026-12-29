@@ -26,6 +26,7 @@ endif()
 include(Catch)
 
 add_executable(nisyandan_tests
+  test_adsr.cpp
   test_identity.cpp
   test_lfo.cpp
   test_param_smoother.cpp
