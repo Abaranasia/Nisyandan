@@ -430,7 +430,7 @@ TEST_CASE("ENV-6 decay reaching or already at the sustain level", "[adsr][ENV-6]
 }
 
 namespace {
-// Attack, sustain, sustain glide and release with `c`, then the same after a prepare() at c.cr.
+// Output of a fresh envelope built from `c`: 200 ticks gated on, then 200 ticks gated off.
 std::vector<float> script(const Cfg& c)
 {
     Adsr e = make(c);
@@ -586,4 +586,34 @@ TEST_CASE("ENV-3 a full-scale move of exactly one tick is not delayed by roundin
     e.tick();
     e.gateOff();
     REQUIRE(follow(e, release(1.0, c), St::Release, St::Idle) == 1);
+}
+
+TEST_CASE("ENV-3 full-scale segments arrive on the exact tick at 6e7 ticks", "[adsr][ENV-3]")
+{
+    // Half a tick short of 6e7, so the ideal arrival is not near a whole number and only tick 6e7 is allowed.
+    constexpr int kArrival = 60000000;
+    constexpr double kSeconds = (kArrival - 0.5) / 1.0e6;
+    constexpr Cfg c{1.0e6, kSeconds, kSeconds, 0.0, kSeconds};
+    REQUIRE(attack(0.0, c).arrivesAt(kArrival));
+    REQUIRE(decay(1.0, c).arrivesAt(kArrival));
+    REQUIRE(release(1.0, c).arrivesAt(kArrival));
+
+    // Not there one tick early, there on the tick. The level is monotonic, so it did not arrive before either.
+    const auto arrives = [](Adsr& e, double goal, St during, St after) {
+        ticks(e, kArrival - 1);
+        if (e.level() == goal || e.stage() != during)
+            return false;
+        e.tick();
+        return e.level() == goal && e.stage() == after;
+    };
+    Adsr e = make(c);
+    e.gateOn();
+    REQUIRE(arrives(e, 1.0, St::Attack, St::Decay));
+    REQUIRE(arrives(e, 0.0, St::Decay, St::Sustain));
+
+    e = make({c.cr, 0.0, c.d, c.s, c.r}); // zero attack: at the peak after one tick
+    e.gateOn();
+    e.tick();
+    e.gateOff();
+    REQUIRE(arrives(e, 0.0, St::Release, St::Idle));
 }
