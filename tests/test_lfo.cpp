@@ -85,9 +85,9 @@ std::uint64_t modelHash(std::uint64_t seed, std::uint64_t k) { return mix(seed +
 float toSample(std::uint64_t h) { return static_cast<float>(std::ldexp(static_cast<double>(h >> 40), -23) - 1.0); }
 float modelSh(std::uint64_t seed, std::uint64_t k) { return toSample(modelHash(seed, k)); }
 
-// Known answers, [seed][k]. Only seed 0, k = 0 was matched to the published SplitMix64 reference. The other hashes
-// (and the doubles) were computed with an independent Python implementation of the same algorithm; no JDK was
-// available to check them against java.util.SplittableRandom. Never regenerate them from Lfo or from the model.
+// Known answers, [seed][k]. All 15 hashes and all 9 doubles match Sebastiano Vigna's public-domain reference C
+// (https://prng.di.unimi.it/splitmix.c, fetched 2026-12-30, unmodified). They were not checked against
+// java.util.SplittableRandom. Never regenerate them from Lfo or from the model.
 constexpr std::uint64_t kSeeds[3] = {0, 1, 0x123456789ABCDEF0ull};
 constexpr std::uint64_t kHash[3][5] = {
     {0xe220a8397b1dcdafull, 0x6e789e6aa1b965f4ull, 0x06c45d188009454full, 0xf88bb8a8724c81ecull,

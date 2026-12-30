@@ -76,7 +76,7 @@ Basis for the last sentence: the constant is `floor(2^64 / phi)`, so `m` multipl
 
 ### Verifying the hash vectors
 
-Only seed 0, output 0 has been matched to a published value. The other 14 hashes come from one Python script, so a model written from the same formula is not independent evidence.
+At design time only seed 0, output 0 had been matched to a published value; the other 14 hashes came from one Python script, and a model written from the same formula is not independent evidence. Update 2026-12-30: all 15 hashes and 9 values were later matched against Vigna's reference C (see Open Questions).
 
 1. **External oracle, once, before the tests are written.** Java's `java.util.SplittableRandom(seed).nextLong()` should implement this generator; confirm with the published value first. Print five outputs for each of the three seeds and compare all 64 bits with the spec table. Used as a black box; nothing is copied or added to the build.
 2. **Literals.** The table goes into the test as constants, with the oracle and its version in a comment.
@@ -117,4 +117,4 @@ Estimate, additions plus deletions: header 45, tests 220, README 8, about 275 in
 
 ## Open Questions
 
-- [ ] Is a JDK available for step 1? Not blocking.
+- [x] Is a JDK available for step 1? Not blocking. Resolved: no JDK, so `java.util.SplittableRandom` was not checked. On 2026-12-30 all 15 hashes and all 9 values matched Sebastiano Vigna's public-domain reference C (https://prng.di.unimi.it/splitmix.c, unmodified).

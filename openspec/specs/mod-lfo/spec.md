@@ -321,11 +321,11 @@ output        = (float) v(seed, k)                      (exact; in [-1, 1 - 2^-2
 
 `hash(seed, k)` equals output `k` (0-based) of the sequential SplitMix64 generator started from `seed`, which adds `0x9E3779B97F4A7C15` to its state and returns `M(state)`. Any `uint64_t` seed MUST be valid, including 0.
 
-Known-answer vectors. Provenance: only seed 0, `k` = 0 (marked P) was matched to the published SplitMix64 reference. All other hashes are DERIVED with an independent Python implementation of the same algorithm (recorded in the change `README.md`), not matched to a published source. Test code MUST reproduce them with its own sequential model; a mismatch MUST be investigated, not resolved by copying `Lfo` output.
+Known-answer vectors. Provenance: all 15 hashes and all 9 doubles below match Sebastiano Vigna's public-domain reference C (https://prng.di.unimi.it/splitmix.c, fetched 2026-12-30, unmodified), compiled in a throwaway harness. They were not checked against `java.util.SplittableRandom`. Vectors MUST NOT be regenerated from `Lfo`. Test code MUST reproduce them with its own sequential model; a mismatch MUST be investigated, not resolved by copying `Lfo` output.
 
 | `k` | seed 0 | seed 1 | seed 0x123456789ABCDEF0 |
 |---|---|---|---|
-| 0 | 0xe220a8397b1dcdaf (P) | 0x910a2dec89025cc1 | 0x161922c645ce50e8 |
+| 0 | 0xe220a8397b1dcdaf | 0x910a2dec89025cc1 | 0x161922c645ce50e8 |
 | 1 | 0x6e789e6aa1b965f4 | 0xbeeb8da1658eec67 | 0xad760cafa1697b60 |
 | 2 | 0x06c45d188009454f | 0xf893a2eefb32555e | 0x3501ff44902ca50d |
 | 3 | 0xf88bb8a8724c81ec | 0x71c18690ee42c90b | 0x417cb9a826d831df |
