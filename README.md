@@ -34,10 +34,14 @@ warns about it. On Windows CMake picks the Visual Studio 18 2026 generator by de
 
 ```
 cmake -S . -B build-plugin -DNISYANDAN_BUILD_PLUGIN=ON
-cmake --build build-plugin --config Debug --target NisyandanPlugin_Standalone NisyandanPlugin_VST3
-cmake --build build-plugin --config Debug --target nisyandan_plugin_tests
+cmake --build build-plugin --config Debug
+cmake --build build-plugin --config Debug --target nisyandan_plugin nisyandan_plugin_tests
 ctest --test-dir build-plugin -C Debug --output-on-failure
 ```
+
+Run both build commands before `ctest`. The first builds the core and its tests, the second the plugin, its
+formats and its tests, which are excluded from the default build. `ctest` runs both sets, so skipping one
+leaves test binaries missing or out of date.
 
 `NISYANDAN_JUCE_DIR` is a cached variable: to return to the pinned download, pass `-DNISYANDAN_JUCE_DIR=`.
 Other options: `-DNISYANDAN_JUCE_FETCH=OFF`, `-DNISYANDAN_USE_SYSTEM_CATCH2=ON`, `-DNISYANDAN_SANITIZE=ON` (clang/gcc).
