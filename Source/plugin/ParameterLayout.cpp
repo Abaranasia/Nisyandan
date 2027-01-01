@@ -17,18 +17,28 @@ juce::NormalisableRange<float> logRange(float start, float end)
                 return static_cast<float>(juce::jlimit(0.0, 1.0, p)); // rounding and out-of-range input
             }};
 }
+
+// JUCE's float parsing, except that "nan" reads as 0 like other non-numeric text: range clamping passes NaN through.
+float parseNumber(const juce::String& text)
+{
+    const float value = text.getFloatValue();
+    return std::isnan(value) ? 0.0f : value;
+}
 } // namespace
 
 juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
 {
     using Float = juce::AudioParameterFloat;
-    const auto cutoffText = juce::AudioParameterFloatAttributes().withLabel("Hz").withStringFromValueFunction(
-        [](float value, int) { return juce::String(value, 1); });
+    const auto cutoffText =
+        juce::AudioParameterFloatAttributes()
+            .withLabel("Hz")
+            .withStringFromValueFunction([](float value, int) { return juce::String(value, 1); })
+            .withValueFromStringFunction(parseNumber);
     const auto percentText =
         juce::AudioParameterFloatAttributes()
             .withLabel("%")
             .withStringFromValueFunction([](float value, int) { return juce::String(value * 100.0f, 1); })
-            .withValueFromStringFunction([](const juce::String& text) { return text.getFloatValue() / 100.0f; });
+            .withValueFromStringFunction([](const juce::String& text) { return parseNumber(text) / 100.0f; });
 
     juce::AudioProcessorValueTreeState::ParameterLayout layout;
     layout.add(std::make_unique<Float>(juce::ParameterID{kCutoffId, 1}, "Cutoff", logRange(20.0f, 20000.0f), 1000.0f,
