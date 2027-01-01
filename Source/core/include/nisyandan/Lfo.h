@@ -5,8 +5,7 @@
 
 namespace nisyandan {
 
-// Values are permanent (the plugin will store them): append only. SampleAndHold is reserved here and evaluates as
-// the unknown-shape fall-through (Sine) until it is implemented.
+// Values are permanent (the plugin will store them): append only. Unknown values evaluate as Sine.
 enum class LfoShape : int { Sine = 0, Triangle = 1, SawUp = 2, SawDown = 3, Square = 4, SampleAndHold = 5 };
 
 // Control-rate LFO: one bipolar value in [-1, 1] per tick() or process() slot. The caller owns the control grid;
@@ -22,9 +21,13 @@ enum class LfoShape : int { Sine = 0, Triangle = 1, SawUp = 2, SawDown = 3, Squa
 // keeps at most one wrap per tick (increment <= 0.25) and at least four ticks per cycle, so shapes stay recognisable.
 //
 // Aliasing: saw, square and edges alias at control rate and are quantised to one tick (an edge can land one tick
-// late or early at inexact rates). The offset is applied at evaluation only. Once sample-and-hold lands (reserved
-// today), retrigger() with an offset can repeat the sample-and-hold value once, and retrigger() right after a tick
-// that completed a cycle skips an index that was never heard.
+// late or early at inexact rates). The offset is applied at evaluation only.
+//
+// Sample-and-hold: one value per effective cycle, a pure function of (seed, cycle index). The effective cycle is
+// cycle() + 1 when phase + offset >= 1, else cycle(), so the offset shifts the steps and, after reset() or
+// retrigger(), the first hold lasts 1 - offset cycle. retrigger() moves to cycle() + 1: with an offset it repeats the
+// value once if the output had already moved there, and right after a tick that completed a cycle it skips an index
+// that was never heard.
 //
 // Numerics: requires IEEE semantics, so never build with /fp:fast or -ffast-math (NaN handling and the bit-exact
 // tests depend on it). std::sin is bit-exact only within one build; the other shapes are bit-exact on any IEEE
@@ -66,24 +69,32 @@ public:
     }
     // Wrapped into [0, 1) (non-finite becomes 0); never touches phase or cycle.
     void setPhaseOffset(double o) noexcept { offset_ = wrap01(o); }
-    // Reserved for SampleAndHold; no effect yet; kept by reset and prepare.
+    // Sample-and-hold seed; any value is valid, including 0. Applies to the next value, even mid-hold; keeps phase and
+    // cycle; kept by reset and prepare. Equal seeds give equal sequences and the default is 0, so give each LFO its own.
+    // Seeds that differ by m * 0x9E3779B97F4A7C15 (modulo 2^64) give the same sequence shifted by m cycles: never derive
+    // seeds by adding that constant. Distinct seeds less than 2^32 apart (such as 1 and 2) share no hash within 2^30
+    // cycles.
     void setSeed(std::uint64_t s) noexcept { seed_ = s; }
 
     // What the next tick() returns, without changing any state.
     float value() const noexcept
     {
         double p = phase_ + offset_;
-        if (p >= 1.0)
+        std::uint64_t k = cycle_; // effective cycle: wrapped together with p so the two cannot disagree
+        if (p >= 1.0) {
             p -= 1.0;
+            ++k;
+        }
         switch (shape_) {
         case LfoShape::Triangle:
             return static_cast<float>(p < 0.25 ? 4.0 * p : (p < 0.75 ? 2.0 - 4.0 * p : 4.0 * p - 4.0));
         case LfoShape::SawUp: return static_cast<float>(2.0 * p - 1.0);
         case LfoShape::SawDown: return static_cast<float>(1.0 - 2.0 * p);
         case LfoShape::Square: return p < width_ ? 1.0f : -1.0f;
+        case LfoShape::SampleAndHold: return randomAt(seed_, k);
         default: break;
         }
-        return static_cast<float>(std::sin(kTwoPi * p)); // Sine, SampleAndHold (for now) and any unknown shape
+        return static_cast<float>(std::sin(kTwoPi * p)); // Sine and any unknown shape
     }
     float tick() noexcept
     {
@@ -114,6 +125,16 @@ private:
     {
         const double f = x - std::floor(x);
         return f < 1.0 ? f : 0.0;
+    }
+    // Output k of SplitMix64 (Steele, Lea, Flood 2014) started at seed, computed directly from the index (modulo
+    // 2^64). The top 24 bits map to [-1, 1 - 2^-23], exact in float.
+    static float randomAt(std::uint64_t seed, std::uint64_t k) noexcept
+    {
+        std::uint64_t z = seed + (k + 1) * 0x9E3779B97F4A7C15ull;
+        z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ull;
+        z = (z ^ (z >> 27)) * 0x94D049BB133111EBull;
+        z ^= z >> 31;
+        return static_cast<float>(static_cast<double>(z >> 40) / 8388608.0 - 1.0);
     }
     void updateIncrement() noexcept
     {
