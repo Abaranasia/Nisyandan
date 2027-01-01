@@ -10,20 +10,25 @@ The plugin is a playable, automatable filter.
 
 ### Requirement: PF-1 Permanent parameters
 
-The plugin MUST expose exactly these, in this order, with `versionHint` 1:
+The plugin MUST expose exactly these, in this order. The `filter*` parameters keep `versionHint` 1; the `lfo*` parameters MUST use 2.
 
 | ID | Range | Default |
 |---|---|---|
 | `filterCutoff` | 20-20000 Hz, exact logarithmic | 1000 |
 | `filterResonance` | 0-1 linear, shown as percent | 0.0886 (Q 0.707) |
 | `filterMode` | Low Pass, High Pass, Band Pass, Notch, Peak, All Pass | Low Pass |
+| `lfo1Rate` | 0.01-50 Hz, exact logarithmic | 1 |
+| `lfo1Shape` | Sine, Triangle, Saw Up, Saw Down, Square, Sample & Hold | Sine |
+| `lfo1CutoffDepth` | -8 to +8 octaves, linear | 0 |
+| `lfo1ResonanceDepth` | -1 to +1 linear, shown as percent | 0 |
+| `lfo2Rate`, `lfo2Shape`, `lfo2CutoffDepth`, `lfo2ResonanceDepth` | as `lfo1*` | as `lfo1*` |
 
-The `filterMode` list is frozen and each index MUST equal the `SvfMode` value.
+The `filterMode` and shape lists are frozen; each index MUST equal the `SvfMode` or `LfoShape` value.
 
 #### Scenario: Layout
 - GIVEN a new processor
 - WHEN parameters are inspected
-- THEN IDs, order, ranges, defaults and choices match the table
+- THEN IDs, order, version hints, ranges, defaults and choices match the table
 - AND normalised cutoff 0.5 is about 632.5 Hz
 
 ### Requirement: PF-2 Audio and layouts
@@ -51,7 +56,7 @@ Host reset MUST clear filter history. The reported tail MUST be 3 seconds.
 
 ### Requirement: PF-4 Editor
 
-The editor MUST offer a control for each of the three parameters (JUCE generic editor).
+The editor MUST offer a control for each of the eleven parameters (JUCE generic editor).
 
 #### Scenario: Open and close
 - WHEN the editor is created and destroyed

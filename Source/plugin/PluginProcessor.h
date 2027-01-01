@@ -4,6 +4,7 @@
 #include <nisyandan/FilterEngine.h>
 
 #include <atomic>
+#include <iterator>
 
 #include "ParameterLayout.h"
 
@@ -46,7 +47,13 @@ private:
     const std::atomic<float>* const cutoff_;
     const std::atomic<float>* const resonance_;
     const std::atomic<float>* const mode_;
+    struct LfoValues {
+        const std::atomic<float>*rate, *shape, *cutoffDepth, *resonanceDepth;
+    };
+    static LfoValues lfoValues(const juce::AudioProcessorValueTreeState& apvts, const nisyandan::plugin::LfoIds& ids);
+    const LfoValues lfos_[nisyandan::FilterModulation::kNumLfos];
     nisyandan::FilterEngine engine_;
+    static_assert(std::size(nisyandan::plugin::kLfoIds) == nisyandan::FilterModulation::kNumLfos);
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(NisyandanAudioProcessor)
 };

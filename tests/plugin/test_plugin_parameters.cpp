@@ -41,6 +41,16 @@ TEST_CASE("Out-of-range and non-numeric resonance text stays in range", "[plugin
                              {"-nan", 0.0f}, {"NaN", 0.0f}, {"300", 1.0f}});
 }
 
+TEST_CASE("Out-of-range and non-numeric LFO text stays in range", "[plugin][parameters]")
+{
+    for (const char* id : {"lfo1Rate", "lfo2Rate"})
+        checkText(id, {{"-5", 0.01f}, {"0", 0.01f}, {"abc", 0.01f}, {"", 0.01f}, {"nan", 0.01f}, {"1000", 50.0f}});
+    for (const char* id : {"lfo1CutoffDepth", "lfo2CutoffDepth"})
+        checkText(id, {{"-20", -8.0f}, {"20", 8.0f}, {"abc", 0.0f}, {"", 0.0f}, {"nan", 0.0f}, {"-nan", 0.0f}});
+    for (const char* id : {"lfo1ResonanceDepth", "lfo2ResonanceDepth"})
+        checkText(id, {{"-300", -1.0f}, {"300", 1.0f}, {"abc", 0.0f}, {"", 0.0f}, {"nan", 0.0f}, {"NaN", 0.0f}});
+}
+
 // Legal text keeps JUCE's float parsing, including trailing unit labels.
 TEST_CASE("Legal parameter text parses bit-exactly", "[plugin][parameters]")
 {
