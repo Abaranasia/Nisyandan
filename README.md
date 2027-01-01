@@ -19,6 +19,9 @@ The control-rate LFO `Lfo.h` is in and tested (sine, triangle, saw up/down, squa
 retrigger, seeded sample-and-hold; JUCE-free, one value per control tick). Sample-and-hold is reproducible from the
 seed and the cycle index. The seed defaults to 0, so give each LFO a distinct one or their sequences are identical.
 
+The control-rate ADSR envelope `Adsr.h` is in the core and tested (exponential segments, gate on/off, one level per
+control tick). It is not wired into the plugin yet.
+
 ## Build and test
 
 Default build: core and tests only, no JUCE needed (Catch2 is fetched at a pinned commit).
@@ -53,7 +56,7 @@ in Visual Studio solutions.
 
 | Path | Contents |
 |---|---|
-| `Source/core` | `nisyandan_core`: JUCE-free, real-time-safe C++17 static library (namespace `nisyandan`): `ParamSmoother`, `Identity`, `SvfDesign`, `SvfFilter`, `Lfo` |
+| `Source/core` | `nisyandan_core`: JUCE-free, real-time-safe C++17 static library (namespace `nisyandan`): `ParamSmoother`, `Identity`, `SvfDesign`, `SvfFilter`, `Lfo`, `Adsr` |
 | `Source/plugin` | `NisyandanPlugin` (VST3 + Standalone): processor, editor, parameter layout. The only code that may use JUCE |
 | `tests` | Catch2 v3 tests for the core, plus a guard that the core links no JUCE |
 | `tests/plugin` | Opt-in Catch2 tests of the real processor, state, identity and editor (needs `NISYANDAN_BUILD_PLUGIN=ON`) |
