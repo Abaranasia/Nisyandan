@@ -27,6 +27,7 @@ include(Catch)
 
 add_executable(nisyandan_tests
   test_adsr.cpp
+  test_filter_engine.cpp
   test_identity.cpp
   test_lfo.cpp
   test_param_smoother.cpp
@@ -46,3 +47,22 @@ add_test(NAME core_links_no_juce
     -DCORE_NAME=nisyandan_core
     "-DLIBS=$<TARGET_PROPERTY:nisyandan_core,LINK_LIBRARIES>;$<TARGET_PROPERTY:nisyandan_core,INTERFACE_LINK_LIBRARIES>"
     -P ${CMAKE_SOURCE_DIR}/cmake/CheckNoJuceLinks.cmake)
+
+# Guard: a fast-math consumer of any public maths header must fail to compile with a NISYANDAN_FP_GUARD error.
+# Each probe is a one-include translation unit, excluded from `all`; its ctest builds it and requires the message.
+foreach(_header SvfFilter ParamSmoother Lfo Adsr)
+  set(_probe nisyandan_fp_probe_${_header})
+  file(CONFIGURE OUTPUT ${_probe}.cpp CONTENT "#include <nisyandan/${_header}.h>\n")
+  add_library(${_probe} OBJECT EXCLUDE_FROM_ALL ${CMAKE_CURRENT_BINARY_DIR}/${_probe}.cpp)
+  target_link_libraries(${_probe} PRIVATE nisyandan_core)
+  if(MSVC)
+    target_compile_options(${_probe} PRIVATE /fp:fast)
+  else()
+    target_compile_options(${_probe} PRIVATE -ffast-math)
+  endif()
+  add_test(NAME fp_guard_${_header}
+    COMMAND ${CMAKE_COMMAND} --build ${CMAKE_BINARY_DIR} --config $<CONFIG> --target ${_probe})
+  # RESOURCE_LOCK: the probes share one build tree, so `ctest -j` must not build them at the same time.
+  set_tests_properties(fp_guard_${_header} PROPERTIES
+    PASS_REGULAR_EXPRESSION "NISYANDAN_FP_GUARD" RESOURCE_LOCK nisyandan_build_tree)
+endforeach()

@@ -14,8 +14,10 @@ context: |
   behaviour only. Never copy their code, tables or structure; implement from the underlying maths and cite papers.
   License is undecided (no LICENSE file yet); JUCE is AGPLv3 or commercial, decide before any distribution.
   Every change to the core is written test-first (strict TDD).
-  Current status: bootstrap only (stereo pass-through, empty parameter tree, schema-versioned state).
-  Planned: multi-mode filter, envelope + two LFOs modulating cutoff and resonance, live frequency-response chart.
+  Current status: playable, unreleased multi-mode filter (mono or stereo, parameters filterCutoff, filterResonance
+  and filterMode, JUCE generic editor, state schema 2). LFO and ADSR are in the core but not wired into the plugin.
+  Planned: envelope + two LFOs modulating cutoff and resonance, live frequency-response chart, custom UI, bypass
+  parameter (required before release).
   Write all artifacts in English.
 
 strict_tdd: true

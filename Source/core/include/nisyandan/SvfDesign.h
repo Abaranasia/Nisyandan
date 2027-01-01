@@ -1,4 +1,6 @@
 #pragma once
+#include <nisyandan/FpGuard.h>
+
 #include <complex>
 
 namespace nisyandan {

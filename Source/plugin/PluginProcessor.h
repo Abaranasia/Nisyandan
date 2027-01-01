@@ -1,15 +1,20 @@
 #pragma once
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include <nisyandan/FilterEngine.h>
+
+#include <atomic>
+
 #include "ParameterLayout.h"
 
-// Thin adapter between the host and nisyandan_core. For now it is a stereo pass-through effect.
+// Thin adapter between the host and nisyandan_core: a mono or stereo filter effect.
 class NisyandanAudioProcessor : public juce::AudioProcessor {
 public:
     NisyandanAudioProcessor();
 
     void prepareToPlay(double sampleRate, int maximumExpectedSamplesPerBlock) override;
     void releaseResources() override {}
+    void reset() override { engine_.reset(); }
     bool isBusesLayoutSupported(const BusesLayout& layouts) const override;
     void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
 
@@ -19,7 +24,8 @@ public:
     const juce::String getName() const override { return JucePlugin_Name; }
     bool acceptsMidi() const override { return false; }
     bool producesMidi() const override { return false; }
-    double getTailLengthSeconds() const override { return 0.0; }
+    // 20 Hz at Q 25 rings for about 2.75 s before it is 60 dB down.
+    double getTailLengthSeconds() const override { return 3.0; }
 
     int getNumPrograms() override { return 1; }
     int getCurrentProgram() override { return 0; }
@@ -36,6 +42,11 @@ public:
 
 private:
     juce::AudioProcessorValueTreeState apvts_;
+    // Cached once; read with relaxed loads on the audio thread.
+    const std::atomic<float>* const cutoff_;
+    const std::atomic<float>* const resonance_;
+    const std::atomic<float>* const mode_;
+    nisyandan::FilterEngine engine_;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(NisyandanAudioProcessor)
 };
