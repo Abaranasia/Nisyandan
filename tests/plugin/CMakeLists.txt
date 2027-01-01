@@ -5,7 +5,8 @@ add_executable(NisyandanPluginTests
   plugin_test_main.cpp
   test_plugin_identity.cpp
   test_plugin_state.cpp
-  test_plugin_audio.cpp)
+  test_plugin_audio.cpp
+  test_plugin_parameters.cpp)
 target_include_directories(NisyandanPluginTests PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}
   ${CMAKE_SOURCE_DIR}/Source/plugin)
