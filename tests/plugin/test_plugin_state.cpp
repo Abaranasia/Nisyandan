@@ -51,18 +51,43 @@ juce::MemoryBlock golden(int version)
     return blob;
 }
 
+struct LfoValues {
+    float rate, shape, cutoffDepth, resonanceDepth;
+};
+struct Lfos {
+    LfoValues one, two;
+};
+constexpr Lfos kDefaultLfos{{1.0f, 0.0f, 0.0f, 0.0f}, {1.0f, 0.0f, 0.0f, 0.0f}};
+constexpr Lfos kNonDefaultLfos{{3.5f, 2.0f, 2.5f, -0.25f}, {12.5f, 5.0f, -4.0f, 0.75f}};
+
 void setNonDefaults(NisyandanAudioProcessor& p)
 {
     setParam(p, "filterCutoff", 2500.0f);
     setParam(p, "filterResonance", 0.5f);
     setParam(p, "filterMode", 3.0f); // Notch
+    setParam(p, "lfo1Rate", kNonDefaultLfos.one.rate);
+    setParam(p, "lfo1Shape", kNonDefaultLfos.one.shape);
+    setParam(p, "lfo1CutoffDepth", kNonDefaultLfos.one.cutoffDepth);
+    setParam(p, "lfo1ResonanceDepth", kNonDefaultLfos.one.resonanceDepth);
+    setParam(p, "lfo2Rate", kNonDefaultLfos.two.rate);
+    setParam(p, "lfo2Shape", kNonDefaultLfos.two.shape);
+    setParam(p, "lfo2CutoffDepth", kNonDefaultLfos.two.cutoffDepth);
+    setParam(p, "lfo2ResonanceDepth", kNonDefaultLfos.two.resonanceDepth);
 }
 
-void checkValues(NisyandanAudioProcessor& p, float cutoff, float resonance, int mode)
+void checkValues(NisyandanAudioProcessor& p, float cutoff, float resonance, int mode, const Lfos& lfos = kDefaultLfos)
 {
     CHECK(getParam(p, "filterCutoff") == Approx(cutoff));
     CHECK(getParam(p, "filterResonance") == Approx(resonance).margin(1e-6));
     CHECK(getParam(p, "filterMode") == static_cast<float>(mode));
+    CHECK(getParam(p, "lfo1Rate") == Approx(lfos.one.rate));
+    CHECK(getParam(p, "lfo1Shape") == lfos.one.shape);
+    CHECK(getParam(p, "lfo1CutoffDepth") == Approx(lfos.one.cutoffDepth).margin(1e-6));
+    CHECK(getParam(p, "lfo1ResonanceDepth") == Approx(lfos.one.resonanceDepth).margin(1e-6));
+    CHECK(getParam(p, "lfo2Rate") == Approx(lfos.two.rate));
+    CHECK(getParam(p, "lfo2Shape") == lfos.two.shape);
+    CHECK(getParam(p, "lfo2CutoffDepth") == Approx(lfos.two.cutoffDepth).margin(1e-6));
+    CHECK(getParam(p, "lfo2ResonanceDepth") == Approx(lfos.two.resonanceDepth).margin(1e-6));
 }
 
 int schemaOf(NisyandanAudioProcessor& p)
@@ -71,34 +96,48 @@ int schemaOf(NisyandanAudioProcessor& p)
 }
 } // namespace
 
-TEST_CASE("The layout is the three permanent parameters", "[plugin][params]")
+TEST_CASE("The layout is the eleven permanent parameters in order", "[plugin][params]")
 {
     NisyandanAudioProcessor p;
     const auto& params = p.getParameters();
-    CHECK(np::kTotalParams == 3);
-    REQUIRE(params.size() == 3);
+    CHECK(np::kTotalParams == 11);
+    REQUIRE(params.size() == 11);
 
-    const char* const ids[] = {"filterCutoff", "filterResonance", "filterMode"};
-    const float starts[] = {20.0f, 0.0f, 0.0f};
-    const float ends[] = {20000.0f, 1.0f, 5.0f};
-    const float defaults[] = {1000.0f, 0.0886f, 0.0f};
-    for (int i = 0; i < 3; ++i) {
-        INFO(ids[i]);
+    struct Row {
+        const char* id;
+        int hint;
+        float start, end, defaultValue;
+    };
+    const Row rows[] = {{"filterCutoff", 1, 20.0f, 20000.0f, 1000.0f},
+                        {"filterResonance", 1, 0.0f, 1.0f, 0.0886f},
+                        {"filterMode", 1, 0.0f, 5.0f, 0.0f},
+                        {"lfo1Rate", 2, 0.01f, 50.0f, 1.0f},
+                        {"lfo1Shape", 2, 0.0f, 5.0f, 0.0f},
+                        {"lfo1CutoffDepth", 2, -8.0f, 8.0f, 0.0f},
+                        {"lfo1ResonanceDepth", 2, -1.0f, 1.0f, 0.0f},
+                        {"lfo2Rate", 2, 0.01f, 50.0f, 1.0f},
+                        {"lfo2Shape", 2, 0.0f, 5.0f, 0.0f},
+                        {"lfo2CutoffDepth", 2, -8.0f, 8.0f, 0.0f},
+                        {"lfo2ResonanceDepth", 2, -1.0f, 1.0f, 0.0f}};
+    for (int i = 0; i < 11; ++i) {
+        const Row& row = rows[i];
+        INFO(row.id);
         auto* param = dynamic_cast<juce::RangedAudioParameter*>(params[i]);
         REQUIRE(param != nullptr);
-        CHECK(param->getParameterID() == ids[i]);
-        CHECK(param->getVersionHint() == 1);
-        CHECK(param->getNormalisableRange().start == starts[i]);
-        CHECK(param->getNormalisableRange().end == ends[i]);
-        CHECK(param->convertFrom0to1(param->getDefaultValue()) == Approx(defaults[i]));
+        CHECK(param->getParameterID() == row.id);
+        CHECK(param->getVersionHint() == row.hint);
+        CHECK(param->getNormalisableRange().start == row.start);
+        CHECK(param->getNormalisableRange().end == row.end);
+        CHECK(param->convertFrom0to1(param->getDefaultValue()) == Approx(row.defaultValue));
     }
 
-    auto* cutoff = p.getValueTreeState().getParameter("filterCutoff");
+    auto& apvts = p.getValueTreeState();
+    auto* cutoff = apvts.getParameter("filterCutoff");
     CHECK(cutoff->convertFrom0to1(0.5f) == Approx(632.456f));
     CHECK(cutoff->convertFrom0to1(1.0f / 3.0f) == Approx(200.0f)); // one decade per third
     CHECK(cutoff->convertTo0to1(2000.0f) == Approx(2.0f / 3.0f));
 
-    auto* resonance = p.getValueTreeState().getParameter("filterResonance");
+    auto* resonance = apvts.getParameter("filterResonance");
     CHECK(resonance->getLabel() == "%");
     CHECK(resonance->getText(0.5f, 32) == "50.0");
     CHECK(resonance->getValueForText("25 %") == Approx(0.25f));
@@ -115,12 +154,53 @@ TEST_CASE("The layout is the three permanent parameters", "[plugin][params]")
     CHECK(mode->choices[static_cast<int>(SvfMode::Notch)] == "Notch");
     CHECK(mode->choices[static_cast<int>(SvfMode::Peak)] == "Peak");
     CHECK(mode->choices[static_cast<int>(SvfMode::Allpass)] == "All Pass");
+
+    for (const char* id : {"lfo1Shape", "lfo2Shape"}) {
+        INFO(id);
+        // Frozen order: the choice index is the LfoShape value.
+        auto* shape = dynamic_cast<juce::AudioParameterChoice*>(apvts.getParameter(id));
+        REQUIRE(shape != nullptr);
+        CHECK(shape->choices
+              == juce::StringArray{"Sine", "Triangle", "Saw Up", "Saw Down", "Square", "Sample & Hold"});
+        using nisyandan::LfoShape;
+        CHECK(shape->choices[static_cast<int>(LfoShape::Sine)] == "Sine");
+        CHECK(shape->choices[static_cast<int>(LfoShape::Triangle)] == "Triangle");
+        CHECK(shape->choices[static_cast<int>(LfoShape::SawUp)] == "Saw Up");
+        CHECK(shape->choices[static_cast<int>(LfoShape::SawDown)] == "Saw Down");
+        CHECK(shape->choices[static_cast<int>(LfoShape::Square)] == "Square");
+        CHECK(shape->choices[static_cast<int>(LfoShape::SampleAndHold)] == "Sample & Hold");
+    }
+    for (const char* id : {"lfo1Rate", "lfo2Rate"}) {
+        INFO(id);
+        auto* rate = apvts.getParameter(id);
+        CHECK(rate->getLabel() == "Hz");
+        CHECK(rate->convertFrom0to1(0.5f) == Approx(0.7071068f)); // logarithmic: sqrt(0.01 * 50)
+        CHECK(rate->getText(rate->convertTo0to1(2.5f), 32) == "2.50");
+    }
+    for (const char* id : {"lfo1CutoffDepth", "lfo2CutoffDepth"}) {
+        INFO(id);
+        auto* depth = apvts.getParameter(id);
+        CHECK(depth->getLabel() == "oct");
+        CHECK(depth->getText(0.5f, 32) == "0.00");
+        CHECK(depth->convertFrom0to1(0.5f) == 0.0f); // exactly: a centred depth must not modulate
+        CHECK(depth->getValueForText("-2 oct") == Approx(0.375f));
+        CHECK(getParam(p, id) == 0.0f);
+    }
+    for (const char* id : {"lfo1ResonanceDepth", "lfo2ResonanceDepth"}) {
+        INFO(id);
+        auto* depth = apvts.getParameter(id);
+        CHECK(depth->getLabel() == "%");
+        CHECK(depth->getText(0.75f, 32) == "50.0");
+        CHECK(depth->convertFrom0to1(0.5f) == 0.0f);
+        CHECK(depth->getValueForText("-50 %") == Approx(0.25f));
+        CHECK(getParam(p, id) == 0.0f);
+    }
 }
 
 TEST_CASE("A fresh processor carries the current schema version", "[plugin][state]")
 {
     NisyandanAudioProcessor p;
-    CHECK(np::kStateSchemaVersion == 2);
+    CHECK(np::kStateSchemaVersion == 3);
     CHECK(schemaOf(p) == np::kStateSchemaVersion);
 }
 
@@ -132,12 +212,12 @@ TEST_CASE("State round-trips all parameters and the schema version", "[plugin][s
     const auto xml = parse(saved);
     REQUIRE(xml != nullptr);
     CHECK(xml->hasTagName("NisyandanState"));
-    CHECK(xml->getIntAttribute("schemaVersion", -1) == 2);
+    CHECK(xml->getIntAttribute("schemaVersion", -1) == 3);
 
     NisyandanAudioProcessor b;
     load(b, saved);
-    checkValues(b, 2500.0f, 0.5f, 3);
-    CHECK(schemaOf(b) == 2);
+    checkValues(b, 2500.0f, 0.5f, 3, kNonDefaultLfos);
+    CHECK(schemaOf(b) == 3);
     CHECK(saveState(b) == saved); // saving the restored processor reproduces the blob
 }
 
@@ -151,14 +231,23 @@ TEST_CASE("An older schema version loads and is migrated to the current one", "[
 TEST_CASE("A newer schema version loads best-effort and keeps its number", "[plugin][state]")
 {
     NisyandanAudioProcessor b;
-    load(b, stateBlob(3, {{"filterCutoff", "2500"}, {"filterMode", "3"}, {"fromTheFuture", "1"}}));
+    load(b, stateBlob(5, {{"filterCutoff", "2500"}, {"filterMode", "3"}, {"fromTheFuture", "1"}}));
     checkValues(b, 2500.0f, 0.0886f, 3);
-    CHECK(schemaOf(b) == 3);
+    CHECK(schemaOf(b) == 5);
 
     // Saving again must not claim the state conforms to the current schema.
     const auto xml = parse(saveState(b));
     REQUIRE(xml != nullptr);
-    CHECK(xml->getIntAttribute("schemaVersion", -1) == 3);
+    CHECK(xml->getIntAttribute("schemaVersion", -1) == 5);
+}
+
+TEST_CASE("A v2 state sets the LFO parameters to their defaults and is stamped current", "[plugin][state]")
+{
+    NisyandanAudioProcessor p;
+    setNonDefaults(p);
+    load(p, stateBlob(2, {{"filterCutoff", "2500"}, {"filterResonance", "0.5"}, {"filterMode", "3"}}));
+    checkValues(p, 2500.0f, 0.5f, 3);
+    CHECK(schemaOf(p) == 3);
 }
 
 TEST_CASE("The v1 golden state loads with default parameters", "[plugin][state][golden]")
@@ -169,15 +258,26 @@ TEST_CASE("The v1 golden state loads with default parameters", "[plugin][state][
     checkValues(p, 1000.0f, 0.0886f, 0);
     const auto xml = parse(saveState(p));
     REQUIRE(xml != nullptr);
-    CHECK(xml->getIntAttribute("schemaVersion", -1) == 2);
+    CHECK(xml->getIntAttribute("schemaVersion", -1) == 3);
 }
 
 TEST_CASE("The v2 golden state restores its recorded values", "[plugin][state][golden]")
 {
     NisyandanAudioProcessor p;
+    setNonDefaults(p);
     load(p, golden(2));
-    checkValues(p, 2500.0f, 0.5f, 3);
-    CHECK(schemaOf(p) == 2);
+    checkValues(p, 2500.0f, 0.5f, 3); // the LFO parameters are at their defaults
+    const auto xml = parse(saveState(p));
+    REQUIRE(xml != nullptr);
+    CHECK(xml->getIntAttribute("schemaVersion", -1) == 3);
+}
+
+TEST_CASE("The v3 golden state restores its recorded values", "[plugin][state][golden]")
+{
+    NisyandanAudioProcessor p;
+    load(p, golden(3));
+    checkValues(p, 2500.0f, 0.5f, 3, kNonDefaultLfos);
+    CHECK(schemaOf(p) == 3);
 }
 
 TEST_CASE("Rejected state leaves the current values unchanged", "[plugin][state]")
@@ -207,7 +307,7 @@ TEST_CASE("Rejected state leaves the current values unchanged", "[plugin][state]
     const juce::String text = "<NisyandanState/>"; // right tag but not the binary-wrapped format
     p.setStateInformation(text.toRawUTF8(), static_cast<int>(text.getNumBytesAsUTF8()));
 
-    checkValues(p, 2500.0f, 0.5f, 3);
+    checkValues(p, 2500.0f, 0.5f, 3, kNonDefaultLfos);
     CHECK(schemaOf(p) == np::kStateSchemaVersion);
 }
 
@@ -238,7 +338,7 @@ TEST_CASE("Write the golden state of the current schema", "[.golden-write]")
     NisyandanAudioProcessor p;
     const auto file = juce::File(dir).getChildFile("state_v" + juce::String(np::kStateSchemaVersion) + ".bin");
     REQUIRE_FALSE(file.existsAsFile());
-    setNonDefaults(p); // the values the golden tests expect: 2500 Hz, 0.5, Notch
+    setNonDefaults(p); // the values the golden tests expect
     const auto blob = saveState(p);
     REQUIRE(file.replaceWithData(blob.getData(), blob.getSize()));
 }

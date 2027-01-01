@@ -1,24 +1,36 @@
 # Nisyandan
 
-A JUCE + C++ realtime multi-mode filter plugin (effect, VST3 + Standalone). Planned: an envelope and two LFOs
-modulating cutoff and resonance, with a live frequency-response chart.
+A JUCE + C++ realtime multi-mode filter plugin (effect, VST3 + Standalone) with two LFOs modulating cutoff and
+resonance. Planned: an envelope and a live frequency-response chart.
 
 ## Status
 
-Playable filter, unreleased: the plugin filters mono or stereo audio with three automatable parameters, recalls
-them with the session and shows JUCE's generic editor. No modulation, custom UI or bypass parameter yet. A bypass
-parameter is required before the first release.
+Playable filter, unreleased: the plugin filters mono or stereo audio with eleven automatable parameters, recalls
+them with the session and shows JUCE's generic editor. Two LFOs modulate cutoff and resonance; there is no envelope,
+custom UI or bypass parameter yet. A bypass parameter is required before the first release.
 
 | Parameter ID | Range | Default |
 |---|---|---|
 | `filterCutoff` | 20 Hz to 20 kHz, logarithmic | 1000 Hz |
 | `filterResonance` | 0 to 100 % | 8.86 % (Q 0.707) |
 | `filterMode` | Low Pass, High Pass, Band Pass, Notch, Peak, All Pass | Low Pass |
+| `lfo1Rate`, `lfo2Rate` | 0.01 to 50 Hz, logarithmic | 1 Hz |
+| `lfo1Shape`, `lfo2Shape` | Sine, Triangle, Saw Up, Saw Down, Square, Sample & Hold | Sine |
+| `lfo1CutoffDepth`, `lfo2CutoffDepth` | -8 to +8 octaves | 0 |
+| `lfo1ResonanceDepth`, `lfo2ResonanceDepth` | -100 to +100 % | 0 |
 
 Warning: high resonance is loud (about +28 dB at the cutoff in Low Pass and High Pass, +34 dB in Peak). There is
-no output gain or limiter, so lower your monitoring level before turning resonance up.
+no output gain or limiter, so lower your monitoring level before turning resonance up. Resonance modulation reaches
+the same levels without the resonance knob moving.
 
-The reported tail is 3 seconds. Saved state uses schema version 2; version 1 states load with default values.
+Modulation: the effective cutoff is the `filterCutoff` value times `2^(depth * LFO)` summed over both LFOs, kept
+within 20 Hz to 20 kHz; the effective resonance adds the resonance offsets, kept within 0 to 100 %. The parameters
+themselves never move. With all depths at 0 the output is the unmodulated filter. The LFOs are free-running: they
+start when playback is prepared or reset and do not follow the host position or tempo, so renders are not
+song-locked.
+
+The reported tail is 3 seconds. Saved state uses schema version 3; version 1 states load with default values, and
+version 2 states keep their filter values with the LFO parameters at their defaults.
 
 Core: the state-variable filter design maths and analytic frequency response (`SvfDesign.h`: parameter mappings,
 coefficients, mode mixes, response/magnitude/dB/phase) and the per-sample processor `SvfFilter.h` (up to two
@@ -32,8 +44,11 @@ grid carried across blocks (output does not depend on the host block size), glid
 resonance linearly, crossfades mode changes over about 5 ms, and applies the current parameters at once on the
 first block after `prepare` or `reset`.
 
-Floating-point guard: the filter, smoother, LFO and ADSR headers include `FpGuard.h`, directly or indirectly, so a
-build using them with `/fp:fast`, `/fp:contract` or `-ffast-math` fails with a `NISYANDAN_FP_GUARD` error (the
+`FilterModulation.h` holds the two LFOs and their depths (10 ms glide). The engine ticks it once per 32-sample cell
+and adds the offsets to the smoothed base values, so square and sample-and-hold steps are ramped across one cell.
+
+Floating-point guard: the filter, smoother, LFO, ADSR and modulation headers include `FpGuard.h`, directly or
+indirectly, so a build using them with `/fp:fast`, `/fp:contract` or `-ffast-math` fails with a `NISYANDAN_FP_GUARD` error (the
 `fp_guard_*` ctests check this). Non-MSVC and clang-cl builds get contraction switched off by `nisyandan_core`;
 MSVC older than Visual Studio 2022 is rejected.
 
@@ -93,7 +108,7 @@ The writer always saves the current schema, so an older blob cannot be recreated
 
 | Path | Contents |
 |---|---|
-| `Source/core` | `nisyandan_core`: JUCE-free, real-time-safe C++17 static library (namespace `nisyandan`): `ParamSmoother`, `Identity`, `SvfDesign`, `SvfFilter`, `FilterEngine`, `Lfo`, `Adsr`, `FpGuard` |
+| `Source/core` | `nisyandan_core`: JUCE-free, real-time-safe C++17 static library (namespace `nisyandan`): `ParamSmoother`, `Identity`, `SvfDesign`, `SvfFilter`, `FilterEngine`, `FilterModulation`, `Lfo`, `Adsr`, `FpGuard` |
 | `Source/plugin` | `NisyandanPlugin` (VST3 + Standalone): processor, parameter layout. The only code that may use JUCE |
 | `tests` | Catch2 v3 tests for the core, plus guards that the core links no JUCE and rejects fast-math |
 | `tests/plugin` | Opt-in Catch2 tests of the real processor, audio, state, identity and editor (needs `NISYANDAN_BUILD_PLUGIN=ON`) |

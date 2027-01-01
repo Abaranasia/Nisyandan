@@ -8,6 +8,8 @@ namespace nisyandan {
 namespace {
 constexpr double kSmoothingSeconds = 0.010;
 constexpr double kModeFadeSeconds = 0.005;
+// Range of a modulated cutoff (the plugin's cutoff range).
+constexpr double kMinModulatedCutoffHz = 20.0, kMaxModulatedCutoffHz = 20000.0;
 } // namespace
 
 void FilterEngine::prepare(double sampleRate) noexcept
@@ -16,6 +18,7 @@ void FilterEngine::prepare(double sampleRate) noexcept
     sampleRate_ = valid ? sampleRate : kSvfFallbackSampleRate;
     octave_.prepare(sampleRate_ / kCellSamples, kSmoothingSeconds);
     resonance_.prepare(sampleRate_ / kCellSamples, kSmoothingSeconds);
+    modulation_.prepare(sampleRate_ / kCellSamples, kSmoothingSeconds);
     fadeCells_ = std::max(1, static_cast<int>(std::lround(kModeFadeSeconds * sampleRate_ / kCellSamples)));
     reset();
 }
@@ -23,6 +26,7 @@ void FilterEngine::prepare(double sampleRate) noexcept
 void FilterEngine::reset() noexcept
 {
     filter_.prepare();
+    modulation_.reset();
     phase_ = 0;
     snap_ = true;
 }
@@ -77,10 +81,21 @@ void FilterEngine::updateCell() noexcept
         }
     }
     const float octave = octave_.next();
-    const float resonance = resonance_.next();
+    const float baseResonance = resonance_.next();
     // Once settled, use the latched cutoff itself: exp2(log2(x)) in float is not x, and a settled engine must match
     // a filter designed directly from the parameters bit for bit.
-    const double cutoff = octave_.isSettled() ? target : clampCutoffHz(std::exp2(static_cast<double>(octave)), sampleRate_);
+    double cutoff = octave_.isSettled() ? target : clampCutoffHz(std::exp2(static_cast<double>(octave)), sampleRate_);
+    double resonance = baseResonance;
+
+    // Offsets apply only to a modulating destination, so an unmodulated one stays bit-exact and keeps its own limits.
+    const ModulationOffsets m = modulation_.tick();
+    if (m.cutoffActive) {
+        const double modulated = std::clamp(cutoffHzFromOctaves(cutoff, m.octaves), kMinModulatedCutoffHz,
+                                            kMaxModulatedCutoffHz);
+        cutoff = clampCutoffHz(modulated, sampleRate_); // applied last, so the sample-rate limit wins
+    }
+    if (m.resonanceActive)
+        resonance = std::clamp(resonance + m.resonance, 0.0, 1.0);
     cutoffHz_ = static_cast<float>(cutoff);
 
     SvfCoeffs c = makeSvfCoeffs(cutoff, resonance, mode_, sampleRate_);

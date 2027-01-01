@@ -39,6 +39,16 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
             .withLabel("%")
             .withStringFromValueFunction([](float value, int) { return juce::String(value * 100.0f, 1); })
             .withValueFromStringFunction([](const juce::String& text) { return parseNumber(text) / 100.0f; });
+    const auto rateText =
+        juce::AudioParameterFloatAttributes()
+            .withLabel("Hz")
+            .withStringFromValueFunction([](float value, int) { return juce::String(value, 2); })
+            .withValueFromStringFunction(parseNumber);
+    const auto octaveText =
+        juce::AudioParameterFloatAttributes()
+            .withLabel("oct")
+            .withStringFromValueFunction([](float value, int) { return juce::String(value, 2); })
+            .withValueFromStringFunction(parseNumber);
 
     juce::AudioProcessorValueTreeState::ParameterLayout layout;
     layout.add(std::make_unique<Float>(juce::ParameterID{kCutoffId, 1}, "Cutoff", logRange(20.0f, 20000.0f), 1000.0f,
@@ -48,6 +58,21 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
                std::make_unique<juce::AudioParameterChoice>(
                    juce::ParameterID{kModeId, 1}, "Mode",
                    juce::StringArray{"Low Pass", "High Pass", "Band Pass", "Notch", "Peak", "All Pass"}, 0));
+
+    const juce::StringArray shapes{"Sine", "Triangle", "Saw Up", "Saw Down", "Square", "Sample & Hold"};
+    int number = 0;
+    for (const LfoIds& ids : kLfoIds) {
+        const juce::String name = "LFO " + juce::String(++number) + " ";
+        // Linear depth ranges, so that the default is exactly 0 (no modulation).
+        layout.add(std::make_unique<Float>(juce::ParameterID{ids.rate, 2}, name + "Rate", logRange(0.01f, 50.0f), 1.0f,
+                                           rateText),
+                   std::make_unique<juce::AudioParameterChoice>(juce::ParameterID{ids.shape, 2}, name + "Shape",
+                                                                shapes, 0),
+                   std::make_unique<Float>(juce::ParameterID{ids.cutoffDepth, 2}, name + "Cutoff Depth",
+                                           juce::NormalisableRange<float>{-8.0f, 8.0f}, 0.0f, octaveText),
+                   std::make_unique<Float>(juce::ParameterID{ids.resonanceDepth, 2}, name + "Resonance Depth",
+                                           juce::NormalisableRange<float>{-1.0f, 1.0f}, 0.0f, percentText));
+    }
     return layout;
 }
 

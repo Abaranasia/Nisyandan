@@ -29,6 +29,13 @@ void sanitise(juce::ValueTree& state, const juce::AudioProcessorValueTreeState& 
 }
 } // namespace
 
+NisyandanAudioProcessor::LfoValues NisyandanAudioProcessor::lfoValues(
+    const juce::AudioProcessorValueTreeState& apvts, const nisyandan::plugin::LfoIds& ids)
+{
+    return {apvts.getRawParameterValue(ids.rate), apvts.getRawParameterValue(ids.shape),
+            apvts.getRawParameterValue(ids.cutoffDepth), apvts.getRawParameterValue(ids.resonanceDepth)};
+}
+
 NisyandanAudioProcessor::NisyandanAudioProcessor()
     : juce::AudioProcessor(BusesProperties()
                                .withInput("Input", juce::AudioChannelSet::stereo(), true)
@@ -36,7 +43,8 @@ NisyandanAudioProcessor::NisyandanAudioProcessor()
       apvts_(*this, nullptr, "NisyandanState", nisyandan::plugin::createParameterLayout()),
       cutoff_(apvts_.getRawParameterValue(nisyandan::plugin::kCutoffId)),
       resonance_(apvts_.getRawParameterValue(nisyandan::plugin::kResonanceId)),
-      mode_(apvts_.getRawParameterValue(nisyandan::plugin::kModeId))
+      mode_(apvts_.getRawParameterValue(nisyandan::plugin::kModeId)),
+      lfos_{lfoValues(apvts_, nisyandan::plugin::kLfoIds[0]), lfoValues(apvts_, nisyandan::plugin::kLfoIds[1])}
 {
     apvts_.state.setProperty(kSchemaVersionKey, nisyandan::plugin::kStateSchemaVersion, nullptr);
 }
@@ -64,6 +72,13 @@ void NisyandanAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juc
     constexpr auto relaxed = std::memory_order_relaxed;
     engine_.setParams({cutoff_->load(relaxed), resonance_->load(relaxed),
                        static_cast<nisyandan::SvfMode>(juce::roundToInt(mode_->load(relaxed)))});
+    nisyandan::ModulationParams modulation;
+    for (int i = 0; i < nisyandan::FilterModulation::kNumLfos; ++i) {
+        const LfoValues& in = lfos_[i];
+        modulation.lfo[i] = {in.rate->load(relaxed), in.cutoffDepth->load(relaxed), in.resonanceDepth->load(relaxed),
+                             static_cast<nisyandan::LfoShape>(juce::roundToInt(in.shape->load(relaxed)))};
+    }
+    engine_.setModulation(modulation);
     // Only matching in/out layouts are accepted, so every buffer channel carries input.
     engine_.process(buffer.getArrayOfWritePointers(), buffer.getNumChannels(), numSamples);
 }
@@ -90,6 +105,7 @@ void NisyandanAudioProcessor::setStateInformation(const void* data, int sizeInBy
     auto loaded = juce::ValueTree::fromXml(*xml);
     // Ordered migrations go here, one step per schema bump: `if (savedVersion < N) migrateToN();`.
     // v1 -> v2 has no data step: v1 saved no parameters and the APVTS gives missing ones their defaults.
+    // v2 -> v3 has no data step either: the LFO parameters are new, and their defaults do not modulate.
     // Newer versions are loaded best-effort (the APVTS ignores properties it does not know) and keep
     // their saved version; older ones are migrated and then stamped current.
     sanitise(loaded, apvts_);

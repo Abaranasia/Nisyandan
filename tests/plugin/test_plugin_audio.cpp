@@ -15,11 +15,25 @@ juce::AudioProcessor::BusesLayout layout(juce::AudioChannelSet in, juce::AudioCh
     return l;
 }
 
+nisyandan::ModulationParams modulationOf(NisyandanAudioProcessor& p)
+{
+    const auto shape = [&p](const char* id) {
+        return static_cast<nisyandan::LfoShape>(juce::roundToInt(getParam(p, id)));
+    };
+    nisyandan::ModulationParams m;
+    m.lfo[0] = {getParam(p, "lfo1Rate"), getParam(p, "lfo1CutoffDepth"), getParam(p, "lfo1ResonanceDepth"),
+                shape("lfo1Shape")};
+    m.lfo[1] = {getParam(p, "lfo2Rate"), getParam(p, "lfo2CutoffDepth"), getParam(p, "lfo2ResonanceDepth"),
+                shape("lfo2Shape")};
+    return m;
+}
+
 // The expected output: a core engine fed the processor's current parameter values, run over the test signal.
 void runEngine(nisyandan::FilterEngine& engine, NisyandanAudioProcessor& p, Rendered& r, int start, int total)
 {
     engine.setParams({getParam(p, "filterCutoff"), getParam(p, "filterResonance"),
                       static_cast<nisyandan::SvfMode>(juce::roundToInt(getParam(p, "filterMode")))});
+    engine.setModulation(modulationOf(p));
     const int channels = p.getTotalNumOutputChannels();
     std::vector<float> data[2];
     float* pointers[2] = {};
@@ -65,6 +79,61 @@ TEST_CASE("Output equals the core engine for mono and stereo, at any block size 
                 REQUIRE(out.right == expected.right);
                 REQUIRE(out.left[100] != testSample(0, 100)); // it does filter
             }
+        }
+    }
+}
+
+TEST_CASE("Output equals the modulated core engine and the parameters stay untouched", "[plugin][audio]")
+{
+    constexpr int kHalf = 4096;
+    for (const double rate : kRates) {
+        for (const int block : kBlocks) {
+            INFO("rate " << rate << ", block " << block);
+            NisyandanAudioProcessor p;
+            setParam(p, "filterResonance", 0.5f);
+            setParam(p, "lfo1Rate", 37.0f);
+            setParam(p, "lfo1Shape", 1.0f);
+            setParam(p, "lfo1CutoffDepth", 3.0f);
+            setParam(p, "lfo1ResonanceDepth", 0.3f);
+            setParam(p, "lfo2Rate", 11.0f);
+            setParam(p, "lfo2Shape", 5.0f);
+            setParam(p, "lfo2CutoffDepth", -1.0f);
+            setParam(p, "lfo2ResonanceDepth", -0.2f);
+            prepare(p, rate, 512);
+            const auto values = [&p] {
+                std::vector<float> v;
+                for (const auto* param : p.getParameters()) v.push_back(param->getValue());
+                return v;
+            };
+            const auto before = values();
+
+            nisyandan::FilterEngine engine;
+            engine.prepare(rate);
+            Rendered expected;
+            auto out = render(p, kHalf, block);
+            runEngine(engine, p, expected, 0, kHalf);
+            CHECK(values() == before);
+
+            setParam(p, "lfo1CutoffDepth", -2.0f); // automation between blocks
+            setParam(p, "lfo2Shape", 4.0f);
+            const auto changed = values();
+            const auto rest = render(p, kHalf, block, kHalf);
+            runEngine(engine, p, expected, kHalf, kHalf);
+            CHECK(values() == changed);
+            out.left.insert(out.left.end(), rest.left.begin(), rest.left.end());
+            out.right.insert(out.right.end(), rest.right.begin(), rest.right.end());
+
+            REQUIRE(out.left == expected.left);
+            REQUIRE(out.right == expected.right);
+
+            nisyandan::FilterEngine plain; // it does modulate
+            plain.prepare(rate);
+            plain.setParams({getParam(p, "filterCutoff"), getParam(p, "filterResonance"), nisyandan::SvfMode::LowPass});
+            std::vector<float> unmodulated;
+            for (int i = 0; i < kHalf; ++i) unmodulated.push_back(testSample(0, i));
+            float* channel[1] = {unmodulated.data()};
+            plain.process(channel, 1, kHalf);
+            REQUIRE_FALSE(std::equal(unmodulated.begin(), unmodulated.end(), out.left.begin()));
         }
     }
 }
@@ -158,6 +227,6 @@ TEST_CASE("The editor is a generic editor with a control per parameter", "[plugi
         for (const auto* child : c.getChildren()) count(*child);
     };
     count(*editor);
-    CHECK(sliders == 2);
-    CHECK(combos == 1);
+    CHECK(sliders == 8);
+    CHECK(combos == 3);
 }

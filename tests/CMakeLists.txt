@@ -28,6 +28,7 @@ include(Catch)
 add_executable(nisyandan_tests
   test_adsr.cpp
   test_filter_engine.cpp
+  test_filter_modulation.cpp
   test_identity.cpp
   test_lfo.cpp
   test_param_smoother.cpp
@@ -50,7 +51,7 @@ add_test(NAME core_links_no_juce
 
 # Guard: a fast-math consumer of any public maths header must fail to compile with a NISYANDAN_FP_GUARD error.
 # Each probe is a one-include translation unit, excluded from `all`; its ctest builds it and requires the message.
-foreach(_header SvfFilter ParamSmoother Lfo Adsr)
+foreach(_header SvfFilter ParamSmoother Lfo Adsr FilterModulation)
   set(_probe nisyandan_fp_probe_${_header})
   file(CONFIGURE OUTPUT ${_probe}.cpp CONTENT "#include <nisyandan/${_header}.h>\n")
   add_library(${_probe} OBJECT EXCLUDE_FROM_ALL ${CMAKE_CURRENT_BINARY_DIR}/${_probe}.cpp)
