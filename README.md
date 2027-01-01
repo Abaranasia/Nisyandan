@@ -5,8 +5,20 @@ modulating cutoff and resonance, with a live frequency-response chart.
 
 ## Status
 
-Bootstrap only. The plugin is a stereo pass-through with an empty parameter tree, schema-versioned state and an
-editor showing only the title. No audio filter and no modulation yet.
+Playable filter, unreleased: the plugin filters mono or stereo audio with three automatable parameters, recalls
+them with the session and shows JUCE's generic editor. No modulation, custom UI or bypass parameter yet. A bypass
+parameter is required before the first release.
+
+| Parameter ID | Range | Default |
+|---|---|---|
+| `filterCutoff` | 20 Hz to 20 kHz, logarithmic | 1000 Hz |
+| `filterResonance` | 0 to 100 % | 8.86 % (Q 0.707) |
+| `filterMode` | Low Pass, High Pass, Band Pass, Notch, Peak, All Pass | Low Pass |
+
+Warning: high resonance is loud (about +28 dB at the cutoff in Low Pass and High Pass, +34 dB in Peak). There is
+no output gain or limiter, so lower your monitoring level before turning resonance up.
+
+The reported tail is 3 seconds. Saved state uses schema version 2; version 1 states load with default values.
 
 Core: the state-variable filter design maths and analytic frequency response (`SvfDesign.h`: parameter mappings,
 coefficients, mode mixes, response/magnitude/dB/phase) and the per-sample processor `SvfFilter.h` (up to two
@@ -14,6 +26,16 @@ channels) are in and tested. `SvfFilter::setCoeffs` snaps to new coefficients; `
 ramps `g`, `k` and the mix linearly over `n` samples and lands exactly on the target (`n <= 0` snaps, repeating
 the current target is a no-op). The caller owns the control grid and should smooth the cutoff in octaves, because
 `g` is steep near 0.49 * fs.
+
+`FilterEngine.h` is that caller and drives the plugin. It updates on a fixed 32-sample
+grid carried across blocks (output does not depend on the host block size), glides the cutoff in octaves and the
+resonance linearly, crossfades mode changes over about 5 ms, and applies the current parameters at once on the
+first block after `prepare` or `reset`.
+
+Floating-point guard: the filter, smoother, LFO and ADSR headers include `FpGuard.h`, directly or indirectly, so a
+build using them with `/fp:fast`, `/fp:contract` or `-ffast-math` fails with a `NISYANDAN_FP_GUARD` error (the
+`fp_guard_*` ctests check this). Non-MSVC and clang-cl builds get contraction switched off by `nisyandan_core`;
+MSVC older than Visual Studio 2022 is rejected.
 
 The control-rate LFO `Lfo.h` is in and tested (sine, triangle, saw up/down, square with pulse width, phase offset,
 retrigger, seeded sample-and-hold; JUCE-free, one value per control tick). Sample-and-hold is reproducible from the
@@ -56,14 +78,25 @@ Target names: real targets are `nisyandan_core` (core library), `nisyandan_tests
 aliases: custom targets that only depend on the real ones, so they can be built with `--target` and show up
 in Visual Studio solutions.
 
+### Golden states
+
+`tests/plugin/golden/state_v<schema>.bin` holds one saved state per schema version. Tests only read them. To add the
+blob of a new schema (the writer is hidden from ctest and never overwrites):
+
+```
+NISYANDAN_GOLDEN_DIR=<absolute path to tests/plugin/golden> NisyandanPluginTests "[golden-write]"
+```
+
+The writer always saves the current schema, so an older blob cannot be recreated by a newer build.
+
 ## Architecture
 
 | Path | Contents |
 |---|---|
-| `Source/core` | `nisyandan_core`: JUCE-free, real-time-safe C++17 static library (namespace `nisyandan`): `ParamSmoother`, `Identity`, `SvfDesign`, `SvfFilter`, `Lfo`, `Adsr` |
-| `Source/plugin` | `NisyandanPlugin` (VST3 + Standalone): processor, editor, parameter layout. The only code that may use JUCE |
-| `tests` | Catch2 v3 tests for the core, plus a guard that the core links no JUCE |
-| `tests/plugin` | Opt-in Catch2 tests of the real processor, state, identity and editor (needs `NISYANDAN_BUILD_PLUGIN=ON`) |
+| `Source/core` | `nisyandan_core`: JUCE-free, real-time-safe C++17 static library (namespace `nisyandan`): `ParamSmoother`, `Identity`, `SvfDesign`, `SvfFilter`, `FilterEngine`, `Lfo`, `Adsr`, `FpGuard` |
+| `Source/plugin` | `NisyandanPlugin` (VST3 + Standalone): processor, parameter layout. The only code that may use JUCE |
+| `tests` | Catch2 v3 tests for the core, plus guards that the core links no JUCE and rejects fast-math |
+| `tests/plugin` | Opt-in Catch2 tests of the real processor, audio, state, identity and editor (needs `NISYANDAN_BUILD_PLUGIN=ON`) |
 | `cmake` | Warning policy, pinned JUCE fetch (`JucePin.cmake`), JUCE-link guard script |
 | `docs/research` | Research notes |
 | `troubleshooting` | Solved-bug knowledge base |

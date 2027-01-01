@@ -1,4 +1,6 @@
 #pragma once
+#include <nisyandan/FpGuard.h>
+
 #include <cmath>
 
 // Provenance: copied from this author's shared template (_shared/template/core/ParamSmoother.h); the

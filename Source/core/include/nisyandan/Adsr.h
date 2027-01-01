@@ -1,4 +1,6 @@
 #pragma once
+#include <nisyandan/FpGuard.h>
+
 #include <cmath>
 #include <type_traits>
 

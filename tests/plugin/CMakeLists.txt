@@ -9,6 +9,8 @@ add_executable(NisyandanPluginTests
 target_include_directories(NisyandanPluginTests PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}
   ${CMAKE_SOURCE_DIR}/Source/plugin)
+target_compile_definitions(NisyandanPluginTests PRIVATE
+  NISYANDAN_GOLDEN_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/golden")
 # First-party warning flags (/WX) are not applied: JUCE headers are included here. JUCE's recommended
 # warning flags come in through NisyandanPlugin.
 # NisyandanPlugin links the JUCE modules PRIVATE, so the test exe links them itself for the headers.

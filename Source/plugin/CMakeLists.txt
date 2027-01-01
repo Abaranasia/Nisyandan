@@ -21,8 +21,6 @@ juce_add_plugin(NisyandanPlugin
 target_sources(NisyandanPlugin PRIVATE
   ParameterLayout.cpp
   ParameterLayout.h
-  PluginEditor.cpp
-  PluginEditor.h
   PluginProcessor.cpp
   PluginProcessor.h)
 

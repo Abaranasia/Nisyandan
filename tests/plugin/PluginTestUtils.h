@@ -17,6 +17,18 @@ inline void prepare(NisyandanAudioProcessor& p, double sampleRate, int block)
     p.prepareToPlay(sampleRate, block);
 }
 
+// Parameter access in real (denormalised) units.
+inline void setParam(NisyandanAudioProcessor& p, const char* id, float value)
+{
+    auto* param = p.getValueTreeState().getParameter(id);
+    param->setValueNotifyingHost(param->convertTo0to1(value));
+}
+
+inline float getParam(NisyandanAudioProcessor& p, const char* id)
+{
+    return p.getValueTreeState().getRawParameterValue(id)->load();
+}
+
 struct Rendered {
     std::vector<float> left;
     std::vector<float> right;
@@ -28,20 +40,22 @@ inline float testSample(int channel, int index)
     return std::sin(0.01f * static_cast<float>(index) * (channel == 0 ? 1.0f : 1.7f)) * 0.5f;
 }
 
-// Feeds `total` samples of the test signal through the stereo processor in blocks of `block`.
-inline Rendered render(NisyandanAudioProcessor& p, int total, int block)
+// Feeds `total` samples of the test signal, from index `start`, through the processor in blocks of `block`.
+// `right` stays empty for a mono processor.
+inline Rendered render(NisyandanAudioProcessor& p, int total, int block, int start = 0)
 {
+    const int channels = p.getTotalNumOutputChannels();
     Rendered r;
-    juce::AudioBuffer<float> buffer(2, block);
+    juce::AudioBuffer<float> buffer(channels, block);
     juce::MidiBuffer midi;
     for (int done = 0; done < total;) {
         const int n = std::min(block, total - done);
-        buffer.setSize(2, n, false, false, true);
-        for (int ch = 0; ch < 2; ++ch)
-            for (int i = 0; i < n; ++i) buffer.setSample(ch, i, testSample(ch, done + i));
+        buffer.setSize(channels, n, false, false, true);
+        for (int ch = 0; ch < channels; ++ch)
+            for (int i = 0; i < n; ++i) buffer.setSample(ch, i, testSample(ch, start + done + i));
         p.processBlock(buffer, midi);
         r.left.insert(r.left.end(), buffer.getReadPointer(0), buffer.getReadPointer(0) + n);
-        r.right.insert(r.right.end(), buffer.getReadPointer(1), buffer.getReadPointer(1) + n);
+        if (channels > 1) r.right.insert(r.right.end(), buffer.getReadPointer(1), buffer.getReadPointer(1) + n);
         done += n;
     }
     return r;
